@@ -57,6 +57,56 @@
   .howto h3 { color:#f5b921; margin:14px 0 4px; }
   .hidden { display:none; }
   .muted { color:#9fc5b2; font-size:13px; text-align:center; }
+  select { width:100%; padding:12px; font-size:16px; font-weight:700; border-radius:10px; border:2px solid #1d6a4f; background:#082b20; color:#ffd968; margin:6px 0; }
+  /* ---- animations ---- */
+  .hand .playing-card { transition: transform .18s ease, border-color .18s ease, opacity .18s ease; }
+  @keyframes cardIn { from { transform:translateY(16px) scale(.82); opacity:0; } to { transform:none; opacity:1; } }
+  .slot .playing-card { animation: cardIn .25s ease; }
+  .slot.winner-slot { border-color:#f5b921; border-style:solid; }
+  @keyframes collect { 0% { transform:scale(1); } 30% { transform:scale(1.22); box-shadow:0 0 0 3px #f5b921, 0 0 26px #f5b921; } 100% { transform:scale(1.06); } }
+  .slot.winner-slot .playing-card { animation: collect .95s ease; }
+  @keyframes cutPulse { 0% { transform:scale(1) rotate(0deg); } 25% { transform:scale(1.45) rotate(-7deg); box-shadow:0 0 0 3px #ff3b30, 0 0 30px #ff3b30; } 55% { transform:scale(1.3) rotate(5deg); box-shadow:0 0 0 3px #f5b921, 0 0 30px #f5b921; } 100% { transform:scale(1.12) rotate(0deg); } }
+  .slot .playing-card.cut-card { animation: cutPulse 1s ease; }
+  @keyframes panelIn { from { transform:translateY(18px); opacity:0; } to { transform:none; opacity:1; } }
+  #hand-result:not(.hidden) { animation: panelIn .35s ease; }
+  #callout { position:fixed; top:16%; left:50%; transform:translateX(-50%); z-index:20; text-align:center; pointer-events:none; width:94vw; }
+  @keyframes calloutPop { 0% { transform:scale(.4); opacity:0; } 35% { transform:scale(1.25); opacity:1; } 60% { transform:scale(1); } 100% { transform:scale(1.02); opacity:1; } }
+  #callout .callout-title { display:inline-block; font-size:46px; font-weight:900; letter-spacing:.06em; color:#f5b921; text-shadow:0 3px 0 #7a5200, 0 0 26px rgba(245,185,33,.65); animation: calloutPop .45s ease; }
+  #callout.cut .callout-title { color:#ff5a4e; text-shadow:0 3px 0 #6e0f0a, 0 0 26px rgba(255,59,48,.7); }
+  #callout .callout-sub { display:block; margin-top:4px; font-size:16px; font-weight:700; color:#fff; text-shadow:0 2px 6px #000; }
+  #callout .burst { font-size:26px; color:#f5b921; letter-spacing:.4em; }
+  #celebration { position:fixed; inset:0; z-index:30; background:rgba(4,20,14,.82); display:flex; align-items:center; justify-content:center; }
+  #celebration.hidden { display:none; }
+  .cel-box { text-align:center; padding:22px 16px; max-width:92vw; position:relative; z-index:2; }
+  @keyframes celTitle { 0% { transform:scale(.3) rotate(-4deg); opacity:0; } 55% { transform:scale(1.18) rotate(2deg); opacity:1; } 100% { transform:scale(1) rotate(0deg); } }
+  .cel-title { font-size:52px; font-weight:900; letter-spacing:.03em; color:#f5b921; text-transform:uppercase; text-shadow:0 4px 0 #7a5200, 0 0 34px rgba(245,185,33,.7); animation: celTitle .6s ease; line-height:1.05; }
+  #celebration.ten .cel-title { font-size:44px; color:#7fd1ff; text-shadow:0 4px 0 #14425e, 0 0 34px rgba(127,209,255,.7); }
+  .cel-sub { font-size:18px; font-weight:700; color:#fff; margin:10px 0 14px; }
+  .confetti { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .confetti i { position:absolute; top:-14px; width:9px; height:15px; border-radius:2px; opacity:.95; animation: confettiFall linear infinite; }
+  @keyframes confettiFall { to { transform:translateY(108vh) rotate(680deg); } }
+  .demo-panel { border:2px solid #f5b921; }
+  /* ---- chat and reactions ---- */
+  #chat-pill { position:fixed; right:14px; bottom:14px; z-index:25; width:auto; border-radius:999px; padding:12px 18px; margin:0; box-shadow:0 4px 14px rgba(0,0,0,.45); }
+  #chat-badge { background:#ff3b30; color:#fff; }
+  #chat-drawer { position:fixed; left:0; right:0; bottom:0; z-index:26; background:#0e4a37; border-top:2px solid #f5b921; max-height:64vh; display:flex; flex-direction:column; padding:10px 12px 14px; }
+  #chat-drawer.hidden { display:none; }
+  #chat-messages { overflow-y:auto; min-height:90px; max-height:34vh; padding:6px 2px; font-size:14px; line-height:1.5; }
+  #chat-messages .who { color:#ffd968; font-weight:700; }
+  #chat-messages .reaction-line { font-size:17px; }
+  #reaction-row { display:flex; gap:6px; flex-wrap:wrap; padding:8px 0; }
+  #reaction-row button { width:auto; margin:0; padding:8px 12px; font-size:21px; background:#082b20; border-color:#1d6a4f; }
+  #fx-layer { position:fixed; inset:0; pointer-events:none; z-index:24; }
+  .fx-emoji { position:absolute; font-size:56px; transform:translate(-50%,-50%); animation: fxFloat 1.5s ease forwards; text-shadow:0 4px 14px rgba(0,0,0,.5); }
+  @keyframes fxFloat { 0% { opacity:0; transform:translate(-50%,-30%) scale(.5); } 18% { opacity:1; transform:translate(-50%,-60%) scale(1.25); } 100% { opacity:0; transform:translate(-50%,-190%) scale(1); } }
+  /* ---- renege call outs ---- */
+  #callout.renege .callout-title { color:#ff5a4e; text-shadow:0 3px 0 #6e0f0a, 0 0 26px rgba(255,59,48,.7); }
+  #callout.falseacc .callout-title { color:#7fd1ff; text-shadow:0 3px 0 #14425e, 0 0 26px rgba(127,209,255,.7); }
+  .book-row { border-bottom:1px solid #1d6a4f; padding:8px 2px; font-size:14px; }
+  .book-row:last-child { border-bottom:none; }
+  .book-row .bnum { color:#ffd968; font-weight:800; margin-right:6px; }
+  .book-row button.play-pick { width:auto; display:inline-block; padding:6px 9px; margin:3px 2px; font-size:14px; background:#082b20; color:#f7f3e8; border-color:#1d6a4f; }
+  .book-row button.play-pick.picked { border-color:#ff3b30; background:#5a130e; color:#fff; }
 </style>
 </head>
 <body>
@@ -81,7 +131,13 @@
       <h3>Bidding</h3>
       <p>Each player bids once, starting left of the dealer. Bid a number, bid Nil, or call the signature bid below. Your team bid is your bid plus your partner's bid added together.</p>
       <h3>Scoring</h3>
-      <p>Make your team bid: 10 points per bid book, plus 1 point per overtrick. Overtricks are sandbags, and every 10 sandbags cost your team 100 points. Miss your bid and your team is set: minus 10 points per bid book. Nil pays plus 100 if the Nil bidder takes no tricks, minus 100 if they take even one. First team to the target score wins: 500 standard, or 250 in a quick game.</p>
+      <p>Make your team bid: 10 points per bid book, plus 1 point per overtrick. Overtricks are sandbags, and every 10 sandbags cost your team 100 points. Miss your bid and your team is set: minus 10 points per bid book. Nil pays plus 100 if the Nil bidder takes no tricks, minus 100 if they take even one.</p>
+      <h3>Game Format: you pick the finish line</h3>
+      <p>The host picks the format in the lobby. Play points to a target the host chooses: 250, 350, 500, or 750. First team to reach the target with the higher score wins. Or play Best of 7: there is no points target at all. Every hand is a round. The team with the higher score for that hand wins the round, but a team that got set cannot win the round, and a tied hand gives the round to nobody. First team to win 4 rounds wins the game. The scoreboard keeps a running count of rounds won.</p>
+      <h3>Boston</h3>
+      <p>Take every single book in a hand, all 13 (or all 12 with the Kitty on), and your team ran a Boston. The whole table hears about it. A Boston is a celebration: the scoring of the hand does not change.</p>
+      <h3>10 on the first hand</h3>
+      <p>One more way a game can end fast: if a team takes 10 or more books on the very first hand of the game, that team wins the whole game right there, in any format, no matter what the score or the rounds say.</p>
       <h3>The signature bid: 2 and a Possible</h3>
       <p>Call it when your hand says "I got 2, and maybe one more." It counts as 2 toward your team bid. Take 3 or more books yourself and your team earns a 20 point bonus. Take exactly 2 and you made your bid, no bonus and no penalty. Take 0 or 1 and the guarantee missed: minus 20 points, though that alone does not set your team. The team set is still decided by team books against the team bid.</p>
       <h3>House Rule: Joker Joker Deuce Deuce</h3>
@@ -92,6 +148,10 @@
       <p>Turn it on and the first hand of the game has no bidding at all. No number bids, no Nil, and no 2 and a Possible on hand 1. The hand just plays out, and each team's bid for that hand is the number of books the team actually takes. The team scores 10 points per book taken, nobody can be set on hand 1, and no sandbags are earned on that hand, so the sandbag count does not move. From hand 2 on, bidding is completely normal. If the Kitty is also on, there is no high bidder on hand 1, so the dealer picks up the kitty and puts 4 back on that hand.</p>
       <h3>House Rule: Blind Bids</h3>
       <p><b>A blind bid is a team bid.</b> Turn it on and, at the start of a hand, a team that trails by 100 points or more gets a blind window before anyone on that team sees their cards. A player on the trailing team can call Blind 6, 7, 8, 9, or 10, and that number is the whole team's bid for the hand: the team must take that many books combined. The partner adds no bid of their own, and only one blind bid can stand per team per hand, so the first call locks it. Or the player can look at their cards and bid normally, but once you look, blind is off the table for you that hand. If the team makes its blind bid, the blind books pay double: 20 points per book of the blind bid, plus 1 point per overtrick, with sandbags counted as usual. Blind 7 made on the number pays 140. If the team misses, the set penalty is the normal rate, minus 10 points per book, not doubled. There is no Blind Nil. Blind bids cannot be called on a First Hand Bids Itself hand, because that hand has no bidding at all. With the Kitty on, the blind caller is their team's bidder of record: if they are the highest bidder at the table, they work the kitty, and they see the kitty when they pick it up.</p>
+      <h3>House Rule: Renege Call Outs</h3>
+      <p>Turn it on and following suit goes on the honor system: the game will let a player play off suit even while holding the led suit, just like a real table. If you think somebody reneged, use the Call Out Renege panel: pick the book it happened on and the card that player played in it. One call per team per hand, and you can only accuse an opponent. If the call is proven, the reneging team loses 3 books for the hand. If the call is wrong, your team loses 3 books. The lost books come off before bids are judged, before a Boston is counted, and before the 10 on the first hand win is checked, so a call out can set a team or save one. Bots never renege.</p>
+      <h3>Chat and reactions</h3>
+      <p>The table has a chat drawer, and it follows one hard rule: no table talk that can touch strategy. Free text chat is open in the lobby, between hands, and after the game. While a hand is being bid or played, text chat is closed by the server itself. At the table you get reactions instead: a fixed set of animated emoji that say nothing about cards, suits, or bids. Tap one and it floats over your seat for the whole table.</p>
       <h3>Format</h3>
       <p>V1 plays Partners format: seats 1 and 3 against seats 2 and 4. Bots fill any empty seat when the host starts the game, so one person can play a full table solo.</p>
     </div>
@@ -111,7 +171,18 @@
       <label class="toggle"><input type="checkbox" id="rule-kitty"><span>Play with the Kitty<small>12 cards each plus a 4 card kitty. The high bidder picks it up and puts 4 back.</small></span></label>
       <label class="toggle"><input type="checkbox" id="rule-firsthand"><span>First Hand Bids Itself<small>No bidding on hand 1. Each team scores 10 points per book it takes, and nobody can be set. With the Kitty on, the dealer works the kitty on hand 1.</small></span></label>
       <label class="toggle"><input type="checkbox" id="rule-blind"><span>Blind Bids<small>A team down 100 or more can call a blind team bid of 6 to 10 before seeing their cards. A blind bid is a team bid, and made blind books pay double.</small></span></label>
-      <label class="toggle"><input type="checkbox" id="rule-quick"><span>Quick Game<small>Play to 250 instead of 500.</small></span></label>
+      <label class="toggle"><input type="checkbox" id="rule-renege"><span>Renege Call Outs<small>Following suit is on the honor system. If you think somebody reneged, call it out and pick the book it happened on. Proven: their team loses 3 books. Wrong: your team loses 3 books. One call per team per hand.</small></span></label>
+      <div style="padding:10px 4px">
+        <b>Game Format</b> <span class="muted">(host picks the finish line)</span>
+        <select id="format-select">
+          <option value="250">Points: first to 250</option>
+          <option value="350">Points: first to 350</option>
+          <option value="500">Points: first to 500</option>
+          <option value="750">Points: first to 750</option>
+          <option value="bestOf7">Best of 7: first to win 4 rounds</option>
+        </select>
+        <small class="muted" style="display:block; text-align:left">In Best of 7 each hand is a round. Higher hand score wins the round, a set team cannot win it, and a tied hand gives it to nobody.</small>
+      </div>
     </div>
     <button id="btn-start">Start Game</button>
     <p class="muted hidden" id="lobby-wait">Waiting on the host to start.</p>
@@ -149,12 +220,30 @@
       <p style="margin:0 0 4px"><b>Your hand</b> <span class="muted" id="hand-note"></span></p>
       <div class="hand" id="hand"></div>
     </div>
+    <button id="btn-callout" class="secondary hidden">Call Out Renege</button>
+    <div class="card-panel hidden" id="callout-panel">
+      <p style="margin-top:0"><b>Call out a renege.</b> Pick the book, then pick the card the player you are accusing played in it. Proven, their team loses 3 books. Wrong, your team loses 3 books. One call per team per hand.</p>
+      <p class="muted" id="callout-status"></p>
+      <div id="callout-books"></div>
+      <button id="btn-callout-confirm" disabled>Make the Call</button>
+    </div>
     <div class="card-panel hidden" id="hand-result"></div>
     <button id="btn-nexthand" class="hidden">Deal the Next Hand</button>
     <button id="btn-playagain" class="hidden">Back to the Lobby</button>
   </div>
 </div>
 <div id="toast"></div>
+<div id="fx-layer"></div>
+<button id="chat-pill" class="hidden">💬 Chat <span id="chat-badge" class="pill hidden">0</span></button>
+<div id="chat-drawer" class="hidden">
+  <div style="display:flex; justify-content:space-between; align-items:center"><b>Table Chat</b><button class="small secondary" id="chat-close" style="width:auto">Close</button></div>
+  <p class="muted" id="chat-status" style="text-align:left"></p>
+  <div id="chat-messages"></div>
+  <div id="reaction-row"></div>
+  <div style="display:flex; gap:6px; align-items:stretch"><input type="text" id="chat-input" placeholder="Say something" maxlength="200" style="flex:1; margin:0"><button class="small" id="chat-send" style="width:auto; margin:0">Send</button></div>
+</div>
+<div id="callout" class="hidden"><span class="burst" id="callout-burst"></span><br><span class="callout-title" id="callout-title"></span><span class="callout-sub" id="callout-sub"></span></div>
+<div id="celebration" class="hidden"><div class="confetti" id="confetti"></div><div class="cel-box"><div class="cel-title" id="cel-title"></div><div class="cel-sub" id="cel-sub"></div><button class="small" id="cel-close">Keep Playing</button></div></div>
 
 <script>
 'use strict';
@@ -189,6 +278,13 @@ function connect(then) {
       localStorage.setItem('tap-token', msg.token);
     }
     if (msg.type === 'state') { state = msg; render(); }
+    if (msg.type === 'reactionFx') floatReaction(msg);
+    if (msg.type === 'callOutResult') {
+      showCallout(msg.proven ? 'renege' : 'falseacc', msg.proven ? 'RENEGE PROVEN' : 'FALSE ACCUSATION',
+        msg.proven
+          ? `${msg.accuserName} called it: ${msg.accusedName} reneged on book ${msg.trickN}, holding the ${msg.heldCardLabel || 'led suit'}. Their team loses ${msg.penaltyBooks} books.`
+          : `${msg.accuserName} called ${msg.accusedName} on book ${msg.trickN} and it does not hold up. The accusing team loses ${msg.penaltyBooks} books.`);
+    }
     if (msg.type === 'error') toast(msg.message);
   });
   ws.addEventListener('close', () => setTimeout(() => { if (state) toast('Connection dropped. Reopen the page to rejoin your seat.'); }, 400));
@@ -200,9 +296,59 @@ function render() {
   $('screen-home').classList.toggle('hidden', state.phase !== 'home');
   $('screen-lobby').classList.toggle('hidden', state.phase !== 'lobby');
   $('screen-game').classList.toggle('hidden', !inGame);
+  $('chat-pill').classList.toggle('hidden', false);
+  renderChat();
   if (state.phase === 'lobby') renderLobby();
   if (inGame) renderGame();
 }
+
+// ---- chat and reactions ----
+const PRESET_REACTIONS = ['😂', '😎', '👏', '🔥', '😮', '🎉', '😅', '🤝'];
+let chatOpen = false, seenChatCount = 0;
+function renderChat() {
+  const log = state.chat || [];
+  if (chatOpen) seenChatCount = log.length;
+  const unread = Math.max(0, log.length - seenChatCount);
+  $('chat-badge').textContent = unread;
+  $('chat-badge').classList.toggle('hidden', unread === 0 || chatOpen);
+  $('chat-messages').innerHTML = log.map(e => e.kind === 'reaction'
+    ? `<div class="reaction-line"><span class="who">${esc(e.name)}</span> ${e.emoji}</div>`
+    : `<div><span class="who">${esc(e.name)}:</span> ${esc(e.text)}</div>`).join('') || '<div class="muted" style="text-align:left">Nothing yet. Say hello.</div>';
+  $('chat-messages').scrollTop = $('chat-messages').scrollHeight;
+  const open = !!state.chatOpen;
+  $('chat-status').textContent = open
+    ? 'Chat is open. Keep it friendly.'
+    : 'Chat is closed during play. No table talk. Reactions still work.';
+  $('chat-input').disabled = !open;
+  $('chat-send').disabled = !open;
+  $('chat-input').placeholder = open ? 'Say something' : 'Chat is closed during play';
+}
+function floatReaction(fx) {
+  const layer = $('fx-layer');
+  const el = document.createElement('span');
+  el.className = 'fx-emoji';
+  el.textContent = fx.emoji;
+  // Float over the sender's seat quadrant of the table (2 by 2 grid).
+  const inGame = !$('screen-game').classList.contains('hidden');
+  if (inGame && typeof fx.seat === 'number') {
+    el.style.left = (fx.seat % 2 === 0 ? '28%' : '72%');
+    el.style.top = (fx.seat < 2 ? '34%' : '58%');
+  } else { el.style.left = '50%'; el.style.top = '40%'; }
+  el.title = fx.name || '';
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 1600);
+}
+$('chat-pill').addEventListener('click', () => { chatOpen = true; $('chat-drawer').classList.remove('hidden'); if (state) renderChat(); });
+$('chat-close').addEventListener('click', () => { chatOpen = false; $('chat-drawer').classList.add('hidden'); if (state) renderChat(); });
+$('chat-send').addEventListener('click', () => {
+  const v = $('chat-input').value.trim();
+  if (!v) return;
+  send({ type: 'chat', text: v });
+  $('chat-input').value = '';
+});
+$('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('chat-send').click(); });
+$('reaction-row').innerHTML = PRESET_REACTIONS.map(e => `<button data-reaction="${e}">${e}</button>`).join('');
+for (const b of $('reaction-row').querySelectorAll('button')) b.addEventListener('click', () => send({ type: 'reaction', emoji: b.dataset.reaction }));
 
 function renderLobby() {
   $('lobby-code').textContent = state.code;
@@ -213,9 +359,10 @@ function renderLobby() {
   $('rule-kitty').checked = state.settings.kitty;
   $('rule-firsthand').checked = !!state.settings.firstHandBidsItself;
   $('rule-blind').checked = !!state.settings.blindBids;
-  $('rule-quick').checked = state.settings.targetScore === 250;
+  $('rule-renege').checked = !!state.settings.renegeCallOuts;
+  $('format-select').value = state.settings.gameFormat === 'bestOf7' ? 'bestOf7' : String(state.settings.targetScore || 500);
   const dis = !state.isHost;
-  for (const id of ['rule-jjdd', 'rule-kitty', 'rule-firsthand', 'rule-blind', 'rule-quick']) $(id).disabled = dis;
+  for (const id of ['rule-jjdd', 'rule-kitty', 'rule-firsthand', 'rule-blind', 'rule-renege', 'format-select']) $(id).disabled = dis;
   $('btn-start').classList.toggle('hidden', !state.isHost);
   $('btn-addbot').classList.toggle('hidden', !state.isHost || state.players.length >= 4);
   $('lobby-wait').classList.toggle('hidden', state.isHost);
@@ -225,10 +372,106 @@ function teamNames(t) {
   return state.players.filter(p => p.team === t).map(p => p.name).join(' and ') || `Team ${t + 1}`;
 }
 
+// ---- renege call out panel ----
+let coSel = { seat: null, n: null };
+function renderCalloutPanel() {
+  const me = state.you;
+  const myAcc = (state.accusations || [])[me.team];
+  $('callout-status').textContent = myAcc && myAcc.used
+    ? `Your team already called one out this hand (book ${myAcc.trickN}: ${myAcc.proven ? 'proven' : 'false'}).`
+    : 'Your team has its one call this hand. Make it count.';
+  $('callout-books').innerHTML = (state.handTricks || []).map(t =>
+    `<div class="book-row"><span class="bnum">Book ${t.n}</span>${t.plays.map(p => {
+      const mine = p.seat === me.seat, partner = p.seat !== me.seat && (p.seat % 2) === me.team;
+      const dis = mine || partner || (myAcc && myAcc.used);
+      const picked = coSel.seat === p.seat && coSel.n === t.n ? ' picked' : '';
+      return `<button class="play-pick${picked}" data-seat="${p.seat}" data-n="${t.n}" ${dis ? 'disabled' : ''}>${esc(p.name)}: ${esc(p.card.label || '')}</button>`;
+    }).join('')}</div>`).join('');
+  for (const b of $('callout-books').querySelectorAll('button.play-pick')) {
+    b.addEventListener('click', () => { coSel = { seat: Number(b.dataset.seat), n: Number(b.dataset.n) }; renderCalloutPanel(); });
+  }
+  $('btn-callout-confirm').disabled = !(coSel.seat !== null && coSel.n !== null && !(myAcc && myAcc.used));
+}
+$('btn-callout').addEventListener('click', () => { $('callout-panel').classList.toggle('hidden'); renderCalloutPanel(); });
+$('btn-callout-confirm').addEventListener('click', () => {
+  if (coSel.seat === null || coSel.n === null) return;
+  send({ type: 'callOut', accusedSeat: coSel.seat, trickN: coSel.n });
+  coSel = { seat: null, n: null };
+  $('callout-panel').classList.add('hidden');
+});
+
+// ---- animation helpers ----
+let prevSpadesBroken = false, prevTrickStamp = '', bostonShownFor = -1, tenShownKey = '';
+function trickStamp() {
+  if (!state || !state.lastTrick) return '';
+  const total = (state.tricksWon || []).reduce((a, b) => a + b, 0);
+  return `${state.handNumber}:${total}:${state.lastTrick.winnerSeat}`;
+}
+let calloutTimer = null;
+function showCallout(kind, title, sub, sticky) {
+  const c = $('callout');
+  c.className = kind || '';
+  $('callout-burst').textContent = kind === 'cut' ? '♠ ♠ ♠' : '♠';
+  $('callout-title').textContent = title;
+  $('callout-sub').textContent = sub || '';
+  // Restart the pop animation.
+  const t = $('callout-title'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  if (calloutTimer) clearTimeout(calloutTimer);
+  if (!sticky) calloutTimer = setTimeout(() => c.classList.add('hidden'), 1400);
+}
+function makeConfetti() {
+  const box = $('confetti');
+  const colors = ['#f5b921', '#7fd1ff', '#ff5a4e', '#7be495', '#ffffff'];
+  let html = '';
+  for (let i = 0; i < 28; i++) {
+    const left = (i * 37) % 100;
+    const delay = ((i * 13) % 20) / 10;
+    const dur = 2.2 + ((i * 7) % 14) / 10;
+    html += `<i style="left:${left}%; background:${colors[i % colors.length]}; animation-delay:${delay}s; animation-duration:${dur}s"></i>`;
+  }
+  box.innerHTML = html;
+}
+function showCelebration(kind, title, sub, sticky) {
+  const cel = $('celebration');
+  cel.className = kind || '';
+  $('cel-title').textContent = title;
+  $('cel-sub').textContent = sub || '';
+  const t = $('cel-title'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  makeConfetti();
+  if (!sticky) setTimeout(() => { if (cel.dataset.auto === '1') cel.classList.add('hidden'); }, 3200);
+  cel.dataset.auto = sticky ? '0' : '1';
+}
+$('cel-close').addEventListener('click', () => $('celebration').classList.add('hidden'));
+
 function renderGame() {
   const me = state.you;
+  // Animation triggers, keyed so each moment fires once.
+  const stamp = trickStamp();
+  if (stamp && stamp !== prevTrickStamp) {
+    const wasFirst = prevTrickStamp === '';
+    prevTrickStamp = stamp;
+    if (!wasFirst && state.lastTrick && state.lastTrick.cut) {
+      showCallout('cut', 'CUT!', `${state.lastTrick.winnerName} cut in with a spade and took the book.`);
+    }
+  }
+  if (state.spadesBroken && !prevSpadesBroken && state.handNumber > 0 && prevTrickStamp !== '') {
+    showCallout('', 'SPADES BROKEN', 'The spades are out now. Watch yourself.');
+  }
+  prevSpadesBroken = !!state.spadesBroken;
+  if (state.lastHand && state.lastHand.bostonTeam !== null && state.lastHand.bostonTeam !== undefined && bostonShownFor !== state.lastHand.handNumber) {
+    bostonShownFor = state.lastHand.handNumber;
+    showCelebration('boston', 'BOSTON!', `${teamNames(state.lastHand.bostonTeam)} took every book in the hand. All of them.`);
+  }
+  if (state.phase === 'gameOver' && state.gameOverReason === 'tenOnFirst') {
+    const key = `${state.code}:${state.handNumber}:${state.winnerTeam}`;
+    if (tenShownKey !== key) {
+      tenShownKey = key;
+      showCelebration('ten', '10 ON THE FIRST HAND!', `${teamNames(state.winnerTeam)} took 10 or more books on hand 1 and win the whole game on the spot.`);
+    }
+  }
+  const bestOf7 = state.settings.gameFormat === 'bestOf7';
   $('scorebar').innerHTML = [0, 1].map(t =>
-    `<div class="scorebox ${t === me.team ? 'me' : ''}"><span>${t === me.team ? 'Your Team' : 'Them'}: ${esc(teamNames(t))}</span><b>${state.scores[t]}</b><span class="muted">bags ${state.bags[t]} of 10, target ${state.settings.targetScore}</span></div>`).join('');
+    `<div class="scorebox ${t === me.team ? 'me' : ''}"><span>${t === me.team ? 'Your Team' : 'Them'}: ${esc(teamNames(t))}</span><b>${state.scores[t]}</b><span class="muted">${bestOf7 ? `rounds won ${state.roundsWon[t]} of 4 needed` : `bags ${state.bags[t]} of 10, target ${state.settings.targetScore}`}</span></div>`).join('');
   $('players-line').innerHTML = state.players.map(p => {
     const marks = [];
     if (p.seat === state.dealerIdx) marks.push('dealer');
@@ -238,13 +481,21 @@ function renderGame() {
     if (state.phase === 'playing' && state.currentTurn === p.seat) marks.push('their play');
     return `<div>Seat ${p.seat + 1} <b>${esc(p.name)}</b>${p.isBot ? ' (bot)' : ''}: bid <b>${state.selfBidHand ? 'bids itself' : (p.bid ? esc(p.bid) : '...')}</b>, books <b>${p.tricks}</b>, cards <b>${p.cardCount}</b>${marks.length ? ` <span class="pill">${marks.join(', ')}</span>` : ''}</div>`;
   }).join('');
+  // During the pause after a trick, state.trick is empty but lastTrick
+  // holds the finished book: keep it on the table, highlight the winner,
+  // and mark the cutting card so the collect and cut animations play.
+  const showingLast = state.phase === 'playing' && state.trick.length === 0 && state.lastTrick && state.currentTurn === null;
+  const displayPlays = showingLast ? state.lastTrick.plays : state.trick;
   const slots = [0, 1, 2, 3].map(seat => {
-    const play = state.trick.find(t => t.seat === seat);
+    const play = displayPlays.find(t => t.seat === seat);
     const name = state.players[seat] ? state.players[seat].name : '';
-    return `<div class="slot"><span class="who">${esc(name)}</span>${play ? cardHTML(play.card, { cls: play.card.joker ? '' : ((play.card.suit === 'S' || (state.settings.jjdd && play.card.rank === 2 && (play.card.suit === 'S' || play.card.suit === 'D'))) ? 'trump' : '') }) : 'waiting'}</div>`;
+    let cls = play && !play.card.joker && (play.card.suit === 'S' || (state.settings.jjdd && play.card.rank === 2 && (play.card.suit === 'S' || play.card.suit === 'D'))) ? 'trump' : '';
+    if (showingLast && state.lastTrick.cut && play && seat === state.lastTrick.winnerSeat) cls += ' cut-card';
+    const winnerCls = showingLast && seat === state.lastTrick.winnerSeat ? ' winner-slot' : '';
+    return `<div class="slot${winnerCls}"><span class="who">${esc(name)}</span>${play ? cardHTML(play.card, { cls }) : 'waiting'}</div>`;
   }).join('');
   $('trick').innerHTML = slots;
-  $('last-trick').textContent = state.lastTrick ? `Last book: ${state.lastTrick.winnerName} took it. ${state.spadesBroken ? 'Spades are broken.' : 'Spades not broken yet.'}` : (state.spadesBroken ? 'Spades are broken.' : 'Spades not broken yet.');
+  $('last-trick').textContent = state.lastTrick ? `Last book: ${state.lastTrick.winnerName} took it${state.lastTrick.cut ? ' with a CUT' : ''}. ${state.spadesBroken ? 'Spades are broken.' : 'Spades not broken yet.'}` : (state.spadesBroken ? 'Spades are broken.' : 'Spades not broken yet.');
 
   let banner = '';
   if (state.phase === 'blind') banner = me.blindDecision === 'pending' ? `Hand ${state.handNumber}: your team is down 100 or more. Call it blind, or look at your cards.` : `Hand ${state.handNumber}: blind calls are being made before the cards come out.`;
@@ -254,7 +505,11 @@ function renderGame() {
     : (state.kittyWinnerIdx === me.seat ? 'You won the kitty. Put 4 back.' : `${esc((state.players[state.kittyWinnerIdx] || {}).name || 'High bidder')} is working the kitty.`);
   if (state.phase === 'playing') banner = (state.currentTurn === me.seat ? 'Your play.' : `Hand ${state.handNumber}: ${esc((state.players[state.currentTurn] || {}).name || '')} to play.`) + (state.selfBidHand ? ' First hand bids itself: no bids, your team scores 10 a book for what it takes.' : '');
   if (state.phase === 'handEnd') banner = 'Hand scored. See the breakdown below.';
-  if (state.phase === 'gameOver') banner = state.winnerTeam === me.team ? 'Your team takes the game!' : `${esc(teamNames(state.winnerTeam))} take the game.`;
+  if (state.phase === 'gameOver') {
+    if (state.gameOverReason === 'tenOnFirst') banner = `10 on the first hand! ${esc(teamNames(state.winnerTeam))} win the game on the spot.`;
+    else if (state.gameOverReason === 'bestOf7') banner = `${esc(teamNames(state.winnerTeam))} win the match, first to 4 rounds (${state.roundsWon[0]} to ${state.roundsWon[1]}).`;
+    else banner = state.winnerTeam === me.team ? 'Your team takes the game!' : `${esc(teamNames(state.winnerTeam))} take the game.`;
+  }
   $('banner').textContent = banner;
 
   // Blind panel
@@ -273,6 +528,12 @@ function renderGame() {
     $('bid-buttons').innerHTML = Array.from({ length: max }, (_, i) => `<button data-bid="${i + 1}">${i + 1}</button>`).join('');
     for (const b of $('bid-buttons').querySelectorAll('button')) b.addEventListener('click', () => send({ type: 'bid', bidKind: 'num', bidValue: Number(b.dataset.bid) }));
   }
+
+  // Renege call out panel
+  const showCalloutBtn = !!state.settings.renegeCallOuts && (state.phase === 'playing' || state.phase === 'handEnd') && (state.handTricks || []).length > 0;
+  $('btn-callout').classList.toggle('hidden', !showCalloutBtn);
+  if (!showCalloutBtn) { $('callout-panel').classList.add('hidden'); coSel = { seat: null, n: null }; }
+  else if (!$('callout-panel').classList.contains('hidden')) renderCalloutPanel();
 
   // Kitty panel
   const showKitty = state.phase === 'kitty' && state.kittyWinnerIdx === me.seat;
@@ -315,10 +576,21 @@ function renderGame() {
       for (const pr of r.possibleResults) notes.push(pr.adj > 0 ? 'Possible hit (+20)' : pr.adj < 0 ? 'Possible missed (-20)' : 'Possible made (exactly 2)');
       if (r.bagPenalty) notes.push(`sandbag penalty (-${r.bagPenalty})`);
       if (r.bagsEarned) notes.push(`${r.bagsEarned} sandbag${r.bagsEarned === 1 ? '' : 's'}`);
+      if (lh.bookAdjust && lh.bookAdjust[r.team]) notes.push(`call out adjustment: ${lh.bookAdjust[r.team]} books`);
       return `<tr><th>${esc(teamNames(r.team))}</th><td>bid ${r.teamBid}</td><td>books ${r.teamTricks}</td><td><b>${r.total >= 0 ? '+' : ''}${r.total}</b></td><td>${esc(notes.join(', '))}</td></tr>`;
     }).join('');
+    const extras = [];
+    if (state.lastCallOut && state.lastCallOut.handNumber === lh.handNumber) {
+      const co = state.lastCallOut;
+      extras.push(co.proven
+        ? `RENEGE PROVEN: ${co.accusedName} on book ${co.trickN}. Their team lost ${co.penaltyBooks} books.`
+        : `FALSE ACCUSATION by ${co.accuserName} on book ${co.trickN}. The accusing team lost ${co.penaltyBooks} books.`);
+    }
+    if (lh.bostonTeam !== null && lh.bostonTeam !== undefined) extras.push(`BOSTON: ${teamNames(lh.bostonTeam)} took every book.`);
+    if (lh.tenOnFirstTeam !== null && lh.tenOnFirstTeam !== undefined) extras.push(`10 on the first hand: ${teamNames(lh.tenOnFirstTeam)} win the game on the spot.`);
+    if (state.settings.gameFormat === 'bestOf7') extras.push(lh.roundWinner !== null && lh.roundWinner !== undefined ? `Round goes to ${teamNames(lh.roundWinner)}. Rounds: ${state.roundsWon[0]} to ${state.roundsWon[1]}, first to 4.` : `No round awarded on this hand. Rounds: ${state.roundsWon[0]} to ${state.roundsWon[1]}, first to 4.`);
     result.innerHTML = `<p style="margin-top:0"><b>Hand ${lh.handNumber} result</b></p><table class="breakdown">${rows}</table>
-      <p class="muted">${lh.selfBid ? 'First hand bids itself: each team bid equals its books taken.' : `Bids: ${lh.bids.map(esc).join(' | ')}.`} Books by seat: ${lh.tricks.join(' | ')}. Score: ${state.scores[0]} to ${state.scores[1]}.</p>`;
+      <p class="muted">${lh.selfBid ? 'First hand bids itself: each team bid equals its books taken.' : `Bids: ${lh.bids.map(esc).join(' | ')}.`} Books by seat: ${lh.tricks.join(' | ')}. Score: ${state.scores[0]} to ${state.scores[1]}.</p>${extras.length ? `<p><b>${esc(extras.join(' '))}</b></p>` : ''}`;
     result.classList.remove('hidden');
   } else result.classList.add('hidden');
 
@@ -341,9 +613,14 @@ $('btn-join').addEventListener('click', () => {
   const token = savedCode === code ? localStorage.getItem('tap-token') : null;
   connect(() => send({ type: 'join', code, name, token }));
 });
-for (const [id, fn] of [['rule-jjdd', () => ({ jjdd: $('rule-jjdd').checked })], ['rule-kitty', () => ({ kitty: $('rule-kitty').checked })], ['rule-firsthand', () => ({ firstHandBidsItself: $('rule-firsthand').checked })], ['rule-blind', () => ({ blindBids: $('rule-blind').checked })], ['rule-quick', () => ({ targetScore: $('rule-quick').checked ? 250 : 500 })]]) {
+for (const [id, fn] of [['rule-jjdd', () => ({ jjdd: $('rule-jjdd').checked })], ['rule-kitty', () => ({ kitty: $('rule-kitty').checked })], ['rule-firsthand', () => ({ firstHandBidsItself: $('rule-firsthand').checked })], ['rule-blind', () => ({ blindBids: $('rule-blind').checked })], ['rule-renege', () => ({ renegeCallOuts: $('rule-renege').checked })]]) {
   $(id).addEventListener('change', () => send({ type: 'setSettings', settings: fn() }));
 }
+$('format-select').addEventListener('change', () => {
+  const v = $('format-select').value;
+  if (v === 'bestOf7') send({ type: 'setSettings', settings: { gameFormat: 'bestOf7' } });
+  else send({ type: 'setSettings', settings: { gameFormat: 'points', targetScore: Number(v) } });
+});
 $('btn-addbot').addEventListener('click', () => send({ type: 'addBot' }));
 $('btn-start').addEventListener('click', () => send({ type: 'startGame' }));
 $('btn-look').addEventListener('click', () => send({ type: 'blindLook' }));
@@ -352,6 +629,64 @@ $('btn-possible').addEventListener('click', () => send({ type: 'bid', bidKind: '
 $('btn-kitty').addEventListener('click', () => { send({ type: 'kittyDiscard', cardIds: [...kittyPicks] }); kittyPicks = new Set(); });
 $('btn-nexthand').addEventListener('click', () => send({ type: 'nextHand' }));
 $('btn-playagain').addEventListener('click', () => send({ type: 'playAgain' }));
+
+// ---- celebration preview hooks (screenshots and graphics review) ----
+// ?demo=cut     a sample trick where a spade cuts in, with the CUT callout
+// ?demo=broken  the SPADES BROKEN callout over a sample trick
+// ?demo=boston  the BOSTON celebration overlay
+// ?demo=ten     the 10 ON THE FIRST HAND celebration overlay
+// ?demo=callout the Renege Call Out panel over sample books
+// ?demo=chat    the chat drawer open with sample table talk
+// Preview only: it draws on the home screen and never touches a live game.
+(function applyDemo() {
+  const demo = new URLSearchParams(location.search).get('demo');
+  if (!demo) return;
+  const sample = [
+    { seat: 0, name: 'You', card: { suit: 'H', rank: 14, id: 'H14', label: 'A of Hearts' } },
+    { seat: 1, name: 'Uncle June Bug', card: { suit: 'H', rank: 13, id: 'H13', label: 'K of Hearts' } },
+    { seat: 2, name: 'Partner', card: { suit: 'S', rank: 7, id: 'S7', label: '7 of Spades' } },
+    { seat: 3, name: 'Auntie Bertha', card: { suit: 'H', rank: 12, id: 'H12', label: 'Q of Hearts' } },
+  ];
+  if (demo === 'cut' || demo === 'broken') {
+    const panel = document.createElement('div');
+    panel.className = 'card-panel demo-panel';
+    panel.innerHTML = `<p style="margin-top:0"><b>Preview trick</b></p><div class="trick">${sample.map(p =>
+      `<div class="slot${demo === 'cut' && p.seat === 2 ? ' winner-slot' : ''}"><span class="who">${esc(p.name)}</span>${cardHTML(p.card, { cls: demo === 'cut' && p.seat === 2 ? 'trump cut-card' : '' })}</div>`).join('')}</div>
+      <p class="muted">${demo === 'cut' ? 'Hearts were led, and the 7 of Spades cut in to take the book.' : 'A spade just hit the table for the first time this hand.'}</p>`;
+    $('screen-home').appendChild(panel);
+    if (demo === 'cut') showCallout('cut', 'CUT!', 'Partner cut in with a spade and took the book.', true);
+    else showCallout('', 'SPADES BROKEN', 'The spades are out now. Watch yourself.', true);
+  }
+  if (demo === 'boston') showCelebration('boston', 'BOSTON!', 'Team 1 took every book in the hand. All of them.', true);
+  if (demo === 'ten') showCelebration('ten', '10 ON THE FIRST HAND!', 'Team 1 took 10 or more books on hand 1 and win the whole game on the spot.', true);
+  if (demo === 'callout') {
+    const books = [
+      { n: 1, plays: [['You', 'A of Hearts'], ['Uncle June Bug', 'K of Hearts'], ['Partner', '9 of Hearts'], ['Auntie Bertha', '4 of Hearts']] },
+      { n: 2, plays: [['Uncle June Bug', 'A of Diamonds'], ['Partner', '6 of Diamonds'], ['Auntie Bertha', '3 of Clubs'], ['You', 'Q of Diamonds']] },
+      { n: 3, plays: [['Partner', 'K of Clubs'], ['Auntie Bertha', '8 of Clubs'], ['You', 'J of Clubs'], ['Uncle June Bug', '5 of Spades']] },
+    ];
+    const panel = document.createElement('div');
+    panel.className = 'card-panel demo-panel';
+    panel.innerHTML = `<p style="margin-top:0"><b>Call out a renege.</b> Pick the book, then pick the card the player you are accusing played in it. Proven, their team loses 3 books. Wrong, your team loses 3 books. One call per team per hand.</p>
+      <p class="muted" style="text-align:left">Preview: Auntie Bertha is picked on Book 2. She played the 3 of Clubs on a Diamonds lead.</p>
+      ${books.map(t => `<div class="book-row"><span class="bnum">Book ${t.n}</span>${t.plays.map((p, i) => `<button class="play-pick${t.n === 2 && i === 2 ? ' picked' : ''}">${p[0]}: ${p[1]}</button>`).join('')}</div>`).join('')}
+      <button style="margin-top:10px">Make the Call</button>`;
+    $('screen-home').appendChild(panel);
+  }
+  if (demo === 'chat') {
+    $('chat-pill').classList.remove('hidden');
+    $('chat-messages').innerHTML = [
+      '<div><span class="who">Uncle June Bug:</span> Good luck everybody</div>',
+      '<div><span class="who">Auntie Bertha:</span> Luck? Baby, pull up a chair</div>',
+      '<div class="reaction-line"><span class="who">Partner</span> 😂</div>',
+      '<div><span class="who">You:</span> Deal the cards, let us eat</div>',
+    ].join('');
+    $('chat-status').textContent = 'Chat is open. Keep it friendly.';
+    $('reaction-row').innerHTML = PRESET_REACTIONS.map(e => `<button>${e}</button>`).join('');
+    chatOpen = true;
+    $('chat-drawer').classList.remove('hidden');
+  }
+})();
 </script>
 </body>
 </html>
