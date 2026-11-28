@@ -122,6 +122,66 @@ function unitTests() {
   check('bot calls Blind 6 only on a strong hand', BOTS.chooseBlind('steady', [C('J', 0, 'BIG'), C('S', 14), C('S', 13), C('H', 14), C('D', 14), C('C', 14), C('S', 12), C('H', 4), C('D', 5), C('C', 6), C('H', 7), C('D', 8), C('C', 9)], { jjdd: true }) === 6);
   check('bot looks on a weak hand instead of calling blind', BOTS.chooseBlind('steady', [C('H', 3), C('D', 4), C('C', 5), C('H', 6), C('D', 7), C('C', 8), C('H', 9), C('D', 10), C('C', 3), C('H', 2), C('D', 3), C('C', 4), C('S', 3)], { jjdd: true }) === null);
 
+  console.log('\nUNIT - cut detection');
+  check('a spade played over a non spade lead and winning is a cut', G.isCutTrick(plays(C('H', 14), C('H', 5), C('S', 3), C('H', 12)), {}) === true);
+  check('a spade led trick won by a bigger spade is not a cut', G.isCutTrick(plays(C('S', 9), C('S', 14), C('H', 5), C('D', 5)), {}) === false);
+  check('a trick won by the led suit is not a cut', G.isCutTrick(plays(C('H', 10), C('H', 12), C('C', 14), C('H', 9)), {}) === false);
+  check('off suit high cards cannot cut a trick', G.isCutTrick(plays(C('H', 10), C('C', 14), C('D', 14), C('H', 9)), {}) === false);
+  check('JJDD: the 2 of Diamonds cutting hearts is a cut', G.isCutTrick(plays(C('H', 14), C('D', 2), C('H', 13), C('C', 14)), s) === true);
+  check('JJDD: a trick led with the 2 of Diamonds counts as a spade lead, not a cut', G.isCutTrick(plays(C('D', 2), C('S', 14), C('H', 13), C('C', 14)), s) === false);
+
+  console.log('\nUNIT - hand end evaluation (Boston, 10 on the first hand, formats)');
+  const ev = over => G.evaluateHandEnd(Object.assign({
+    handNumber: 3, teamBooks: [7, 6], totalBooks: 13,
+    handTotals: [71, -40], handSets: [false, true],
+    scores: [200, 100], targetScore: 500, gameFormat: 'points', roundsWon: [0, 0],
+  }, over || {}));
+  let e = ev();
+  check('plain hand: no Boston, no 10 on first, no winner, no round in points play', e.bostonTeam === null && e.tenOnFirstTeam === null && e.winnerTeam === null && e.roundWinner === null, e);
+  e = ev({ teamBooks: [13, 0] });
+  check('Boston: taking all 13 books flags the Boston team', e.bostonTeam === 0, e);
+  e = ev({ teamBooks: [12, 0], totalBooks: 12 });
+  check('Boston with the Kitty: taking all 12 books flags the Boston team', e.bostonTeam === 0, e);
+  e = ev({ teamBooks: [12, 1], totalBooks: 13 });
+  check('12 of 13 books is not a Boston', e.bostonTeam === null, e);
+  e = ev({ handNumber: 1, teamBooks: [10, 3], scores: [100, 30] });
+  check('10 on the first hand: 10 books on hand 1 wins the game on the spot', e.tenOnFirstTeam === 0 && e.winnerTeam === 0 && e.gameOverReason === 'tenOnFirst', e);
+  e = ev({ handNumber: 1, teamBooks: [3, 11], totalBooks: 12, scores: [30, 110] });
+  check('10 on the first hand with the Kitty: 11 of 12 on hand 1 also wins it', e.tenOnFirstTeam === 1 && e.winnerTeam === 1 && e.gameOverReason === 'tenOnFirst', e);
+  e = ev({ handNumber: 2, teamBooks: [11, 2], scores: [110, 20] });
+  check('11 books on hand 2 is not a 10 on the first hand win', e.tenOnFirstTeam === null && e.winnerTeam === null, e);
+  e = ev({ handNumber: 1, teamBooks: [9, 4], scores: [90, 40] });
+  check('9 books on hand 1 does not trigger the auto win', e.tenOnFirstTeam === null && e.winnerTeam === null, e);
+  e = ev({ handNumber: 1, teamBooks: [10, 3], gameFormat: 'bestOf7', scores: [100, 30], roundsWon: [0, 0], handTotals: [100, 30], handSets: [false, false] });
+  check('10 on the first hand wins even in Best of 7', e.winnerTeam === 0 && e.gameOverReason === 'tenOnFirst', e);
+  e = ev({ scores: [510, 300] });
+  check('points format: crossing the target with the higher score wins, reason target', e.winnerTeam === 0 && e.gameOverReason === 'target', e);
+  e = ev({ scores: [510, 510] });
+  check('points format: a dead tie at the target plays on', e.winnerTeam === null, e);
+  e = ev({ gameFormat: 'bestOf7', scores: [900, 100] });
+  check('Best of 7: the points target never ends the game', e.winnerTeam === null && e.gameOverReason === null, e);
+  e = ev({ gameFormat: 'bestOf7' });
+  check('Best of 7: higher hand score wins the round', e.roundWinner === 0 && e.roundsWonAfter[0] === 1, e);
+  e = ev({ gameFormat: 'bestOf7', handTotals: [-20, 30], handSets: [true, false] });
+  check('Best of 7: the only team not set wins the round', e.roundWinner === 1, e);
+  e = ev({ gameFormat: 'bestOf7', handTotals: [140, 30], handSets: [true, false] });
+  check('Best of 7: a set team cannot win the round even with the higher hand score', e.roundWinner === 1, e);
+  e = ev({ gameFormat: 'bestOf7', handTotals: [50, 50], handSets: [false, false] });
+  check('Best of 7: a tied hand score gives the round to neither team', e.roundWinner === null && e.roundsWonAfter[0] === 0 && e.roundsWonAfter[1] === 0, e);
+  e = ev({ gameFormat: 'bestOf7', handTotals: [-60, -20], handSets: [true, true] });
+  check('Best of 7: both teams set gives the round to neither team', e.roundWinner === null, e);
+  e = ev({ gameFormat: 'bestOf7', roundsWon: [3, 2] });
+  check('Best of 7: the 4th round won ends the game, reason bestOf7', e.winnerTeam === 0 && e.gameOverReason === 'bestOf7' && e.roundsWonAfter[0] === 4, e);
+  e = ev({ gameFormat: 'bestOf7', roundsWon: [3, 3], handTotals: [10, 90], handSets: [false, false] });
+  check('Best of 7: at 3 rounds all, the round winner takes the game', e.winnerTeam === 1 && e.gameOverReason === 'bestOf7', e);
+
+  console.log('\nUNIT - renege book adjustments');
+  check('no adjustment leaves the pair untouched', JSON.stringify(G.adjustTeamTricks([5, 4], 0)) === '[5,4]');
+  check('minus 3 books comes off the higher seat first', JSON.stringify(G.adjustTeamTricks([5, 4], -3)) === '[2,4]', G.adjustTeamTricks([5, 4], -3));
+  check('minus 6 books drains the higher seat then the other', JSON.stringify(G.adjustTeamTricks([5, 4], -6)) === '[0,3]', G.adjustTeamTricks([5, 4], -6));
+  check('adjustment floors the team at zero books', JSON.stringify(G.adjustTeamTricks([1, 1], -3)) === '[0,0]', G.adjustTeamTricks([1, 1], -3));
+  check('adjusted books feed scoring: a made bid can be set by losing 3 books', (() => { const adj = G.adjustTeamTricks([4, 3], -3); const rr = G.scoreTeam([num(4), num(3)], adj, 0); return rr.teamTricks === 4 && rr.set === true && rr.total === -70; })());
+
   console.log('\nUNIT - bots');
   const strong = [C('J', 0, 'BIG'), C('S', 14), C('S', 13), C('H', 14), C('D', 14), C('C', 14), C('S', 12), C('H', 4), C('D', 5), C('C', 6), C('H', 7), C('D', 8), C('C', 9)];
   const weak = [C('H', 3), C('D', 4), C('C', 5), C('H', 6), C('D', 7), C('C', 8), C('H', 9), C('D', 10), C('C', 3), C('H', 2), C('D', 3), C('C', 4), C('S', 3)];
@@ -174,9 +234,19 @@ class Client {
 //         onPhase(state) optional }
 function autoplay(client, plan) {
   const acted = { bid: -1, kitty: -1, next: -1, blind: -1 };
+  let lastHandNo = 0;
   const timer = setInterval(() => {
     const s = client.state;
     if (!s) return;
+    // A restart (playAgain after a hand 1 blowout) returns the room to
+    // the lobby and hand numbers start over at 1. The acted guards are
+    // keyed by hand number, so they must reset or nobody ever bids in
+    // the restarted game.
+    if (s.phase === 'lobby' || s.handNumber < lastHandNo) {
+      acted.bid = -1; acted.kitty = -1; acted.next = -1; acted.blind = -1;
+      lastHandNo = 0;
+    }
+    if (typeof s.handNumber === 'number') lastHandNo = Math.max(lastHandNo, s.handNumber);
     try {
       if (plan.onPhase) plan.onPhase(s);
       if (s.phase === 'blind' && s.you.blindDecision === 'pending' && acted.blind !== s.handNumber && plan.blind) {
@@ -201,6 +271,55 @@ function autoplay(client, plan) {
     } catch (e) { /* next tick retries */ }
   }, 80);
   return () => clearInterval(timer);
+}
+
+// Plays a card that follows suit when able (never reneges), for tests
+// where the toggle makes every card clickable.
+function followCard(client) {
+  const s = client.state;
+  const hand = s.you.hand;
+  if (!s.trick.length) return s.you.legal[0];
+  const led = G.effectiveSuit(s.trick[0].card, s.settings);
+  const fol = hand.filter(c => G.effectiveSuit(c, s.settings) === led && s.you.legal.includes(c.id));
+  if (fol.length) return fol[0].id;
+  return s.you.legal[0];
+}
+
+// Drives the given human clients (bots drive themselves server side)
+// until the hand ends. Sends no nextHand, so handEnd persists.
+async function driveToHandEnd(clients, bidValue = 3) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 180000) {
+    let done = false;
+    for (const c of clients) {
+      const s = c.state;
+      if (!s) continue;
+      if (s.phase === 'handEnd' || s.phase === 'gameOver') { done = true; break; }
+      if (s.phase === 'bidding' && s.bidTurn === s.you.seat && !s.you.bid) c.send({ type: 'bid', bidKind: 'num', bidValue });
+      else if (s.phase === 'kitty' && s.kittyWinnerIdx === s.you.seat) c.send({ type: 'kittyDiscard', cardIds: s.you.hand.slice(0, 4).map(x => x.id) });
+      else if (s.phase === 'playing' && s.currentTurn === s.you.seat && s.you.legal.length) c.send({ type: 'playCard', cardId: followCard(c) });
+    }
+    if (done) return;
+    await sleep(90);
+  }
+  throw new Error('driveToHandEnd timeout');
+}
+
+// The 10 on the first hand rule can legitimately end a game at hand 1
+// (a team takes 10 or more books). Games that need a full run restart
+// after such a blowout: the host sends playAgain, then startGame from
+// the lobby. Settings survive playAgain, so the room keeps its rules.
+function makeTenRestarter(client, max = 3) {
+  const st = { count: 0, stage: 'idle' };
+  return s => {
+    if (s.phase === 'gameOver' && s.gameOverReason === 'tenOnFirst' && s.handNumber === 1 && s.isHost && st.count < max && st.stage === 'idle') {
+      st.stage = 'again'; st.count++;
+      setTimeout(() => client.send({ type: 'playAgain' }), 150);
+    } else if (s.phase === 'lobby' && st.stage === 'again') {
+      st.stage = 'idle';
+      setTimeout(() => client.send({ type: 'startGame' }), 150);
+    }
+  };
 }
 
 // Card steering for scripted hands: try to take the trick, or duck it.
@@ -241,6 +360,12 @@ async function main() {
   check('home page loads and names the game', homeHtml.includes('2 and a Possible') && homeHtml.includes('How to Play'), homeHtml.length);
   check('home page carries the First Hand Bids Itself toggle and How to Play section', (homeHtml.match(/First Hand Bids Itself/g) || []).length >= 2 && homeHtml.includes('id="rule-firsthand"'), (homeHtml.match(/First Hand Bids Itself/g) || []).length);
   check('home page carries the Blind Bids toggle and the team bid wording', homeHtml.includes('id="rule-blind"') && homeHtml.includes('A blind bid is a team bid'), homeHtml.length);
+  check('home page carries the Game Format picker with 250, 350, 500, 750 and Best of 7', homeHtml.includes('id="format-select"') && homeHtml.includes('value="250"') && homeHtml.includes('value="350"') && homeHtml.includes('value="500"') && homeHtml.includes('value="750"') && homeHtml.includes('value="bestOf7"'), homeHtml.length);
+  check('the old Quick Game toggle is gone from the lobby', !homeHtml.includes('id="rule-quick"'), homeHtml.length);
+  check('How to Play covers the Boston, the 10 on the first hand rule, and Best of 7 rounds', homeHtml.includes('Boston') && homeHtml.includes('10 on the first hand') && homeHtml.includes('win 4 rounds'), homeHtml.length);
+  check('home page carries the celebration overlays and the demo preview hooks', homeHtml.includes('id="celebration"') && homeHtml.includes('id="callout"') && homeHtml.includes("get('demo')") && homeHtml.includes('CUT!'), homeHtml.length);
+  check('home page carries the chat drawer, pill, and reaction palette', homeHtml.includes('id="chat-drawer"') && homeHtml.includes('id="chat-pill"') && homeHtml.includes('id="reaction-row"') && homeHtml.includes('No table talk'), homeHtml.length);
+  check('home page carries the Renege Call Outs toggle and panel', homeHtml.includes('id="rule-renege"') && homeHtml.includes('id="callout-panel"') && homeHtml.includes('id="btn-callout"'), homeHtml.length);
 
   try {
     // ============ GAME A: 4 humans, Nil and Possible, one full hand ============
@@ -291,26 +416,30 @@ async function main() {
       if (expect.total !== res.total || expect.teamBid !== res.teamBid) mathOk = false;
     }
     check('hand A server scoring matches the scoring function exactly', mathOk, lh.results.map(r => r.total));
+    check('hand A result carries the Boston and 10 on first flags', 'bostonTeam' in lh && 'tenOnFirstTeam' in lh && 'roundWinner' in lh, Object.keys(lh));
+    check('completed tricks broadcast a cut flag the client animations read', A.inbox.some(m => m.type === 'state' && m.lastTrick && typeof m.lastTrick.cut === 'boolean'), A.inbox.length);
     check('hand A standings match the hand result scores', JSON.stringify(A.state.scores) === JSON.stringify(lh.scores), A.state.scores);
     for (const c of [A, B, C, D]) c.close();
 
     // ============ GAME B: JJDD + Kitty, solo host plus bots, full game ============
-    console.log('\nGAME B - JJDD and Kitty on, quick game to 250, bots fill the table');
+    console.log('\nGAME B - JJDD and Kitty on, points target 250, bots fill the table');
     const H = new Client('Host');
     await H.connect();
     H.send({ type: 'create', name: 'Host' });
     const joinedH = await H.waitMsg(m => m.type === 'joined', 'host B joined');
     H.send({ type: 'setSettings', settings: { jjdd: true, kitty: true, targetScore: 250 } });
     await H.waitFor(s => s.settings.jjdd === true && s.settings.kitty === true && s.settings.targetScore === 250, 'house rules set');
-    check('host can activate JJDD, Kitty, and the quick game', H.state.settings.jjdd && H.state.settings.kitty && H.state.settings.targetScore === 250, H.state.settings);
+    check('host can activate JJDD, Kitty, and the 250 points target', H.state.settings.jjdd && H.state.settings.kitty && H.state.settings.targetScore === 250, H.state.settings);
     H.send({ type: 'addBot' });
     await H.waitFor(s => s.players.length === 2 && s.players.some(p => p.isBot), 'one bot seated');
     check('host can seat a bot in the lobby', H.state.players.filter(p => p.isBot).length === 1);
 
     const seen = { kitty: false, kitty16: false, hands12: false, hands: new Set() };
+    const tenRestartB = makeTenRestarter(H);
     const stopH = autoplay(H, {
       bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
       onPhase: s => {
+        tenRestartB(s);
         if (s.phase === 'kitty') {
           seen.kitty = true;
           if (s.players.some(p => p.cardCount === 16)) seen.kitty16 = true;
@@ -324,7 +453,7 @@ async function main() {
     check('start fills empty seats with bots (4 players, 3 bots)', H.state.players.length === 4 && H.state.players.filter(p => p.isBot).length === 3, H.state.players.map(p => p.isBot));
     check('kitty deal gives 12 cards each', H.state.you.hand.length === 12, H.state.you.hand.length);
 
-    await H.waitFor(s => s.phase === 'gameOver', 'game B plays to a winner', 420000);
+    await H.waitFor(s => s.phase === 'gameOver' && s.gameOverReason !== 'tenOnFirst', 'game B plays to a winner', 420000);
     stopH();
     // The kitty phase can be shorter than the autoplay sampling tick when a
     // bot works it, so also read it from the full broadcast history.
@@ -342,6 +471,7 @@ async function main() {
     check('game B kitty hands played 12 tricks', H.state.lastHand.tricks.reduce((a, b) => a + b, 0) === 12, H.state.lastHand.tricks);
     check('game B has a winning team', H.state.winnerTeam === 0 || H.state.winnerTeam === 1, H.state.winnerTeam);
     check('winning team reached the 250 target', H.state.scores[H.state.winnerTeam] >= 250 && H.state.scores[H.state.winnerTeam] > H.state.scores[1 - H.state.winnerTeam], H.state.scores);
+    check('game B ended for the target reason', H.state.gameOverReason === 'target', H.state.gameOverReason);
     H.close();
 
     // ============ GAME C: rejoin ============
@@ -377,9 +507,11 @@ async function main() {
     check('toggle appears in settings once the host activates it', S1.state.settings.firstHandBidsItself === true, S1.state.settings);
 
     const seenD = { hand1Bidding: false, hand2Bidding: false, hand1Result: null };
+    const tenRestartD = makeTenRestarter(S1);
     const stopD = autoplay(S1, {
       bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
       onPhase: s => {
+        tenRestartD(s);
         if (s.handNumber === 1 && s.phase === 'bidding') seenD.hand1Bidding = true;
         if (s.handNumber === 2 && s.phase === 'bidding') seenD.hand2Bidding = true;
         if (s.lastHand && s.lastHand.handNumber === 1) seenD.hand1Result = s.lastHand;
@@ -390,7 +522,10 @@ async function main() {
     check('hand 1 opens in play, marked as a bids itself hand', S1.state.phase === 'playing' && S1.state.selfBidHand === true && S1.state.bidTurn === null, { phase: S1.state.phase, selfBidHand: S1.state.selfBidHand, bidTurn: S1.state.bidTurn });
     check('hand 1 shows no bids placed by anyone', S1.state.players.every(p => p.bid === null), S1.state.players.map(p => p.bid));
 
-    await S1.waitFor(s => !!seenD.hand1Result, 'hand 1 scored', 180000);
+    // A hand 1 blowout (10 or more books for one team) ends the game by
+    // the 10 on the first hand rule; the restarter replays hand 1 until
+    // one completes without a blowout, so hand 2 can be observed.
+    await until(() => seenD.hand2Bidding === true, 'hand 2 bidding phase observed', 240000);
     const lhD = seenD.hand1Result;
     check('hand 1 never entered a bidding phase', seenD.hand1Bidding === false);
     check('hand 1 result is flagged self bid with no Nil or Possible bids', lhD.selfBid === true && lhD.bids.every(b => b === 'Bids itself'), lhD.bids);
@@ -400,7 +535,6 @@ async function main() {
     check('hand 1 scores on the board equal 10 per book per team',
       lhD.scores.every((v, i) => v === lhD.results[i].total), lhD.scores);
 
-    await until(() => seenD.hand2Bidding === true, 'hand 2 bidding phase observed', 60000);
     check('hand 2 bids normally (a bidding phase runs on hand 2)', seenD.hand2Bidding === true);
     await S1.waitFor(s => s.lastHand && s.lastHand.handNumber === 2 && (s.phase === 'handEnd' || s.phase === 'gameOver'), 'hand 2 scored', 180000);
     stopD();
@@ -434,9 +568,11 @@ async function main() {
     check('host can activate First Hand Bids Itself together with the Kitty', K1.state.settings.firstHandBidsItself && K1.state.settings.kitty, K1.state.settings);
 
     const seenF = { kittySeat: null, dealerSeat: null, dealerHand: null, selfBidKitty: null, hand1Result: null, hand2Bidding: false, hand1Bidding: false };
+    const tenRestartF = makeTenRestarter(K1);
     const stopF = autoplay(K1, {
       bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
       onPhase: s => {
+        tenRestartF(s);
         if (s.handNumber === 1 && s.phase === 'bidding') seenF.hand1Bidding = true;
         if (s.handNumber === 1 && s.phase === 'kitty') {
           seenF.kittySeat = s.kittyWinnerIdx; seenF.dealerSeat = s.dealerIdx; seenF.selfBidKitty = s.selfBidHand;
@@ -456,7 +592,9 @@ async function main() {
     const lhF = seenF.hand1Result;
     check('kitty hand 1 completed as a self bid hand', lhF.selfBid === true && lhF.results.every(res => res.teamBid === res.teamTricks && res.total === 10 * res.teamTricks && res.set === false), lhF.results);
     check('kitty hand 1 played 12 tricks', lhF.tricks.reduce((a, b) => a + b, 0) === 12, lhF.tricks);
-    await until(() => seenF.hand2Bidding === true, 'game F hand 2 bidding phase observed', 60000);
+    // If hand 1 was a blowout, the 10 on the first hand rule ended the
+    // game and the restarter replays hand 1; allow time for that.
+    await until(() => seenF.hand2Bidding === true, 'game F hand 2 bidding phase observed', 240000);
     check('game continues: hand 2 starts and bids normally', seenF.hand2Bidding === true, { handNumber: K1.state.handNumber, phase: K1.state.phase });
     stopF();
     K1.close();
@@ -478,18 +616,27 @@ async function main() {
     await sleep(300);
     check('a team down by less than 100 cannot declare blind', GA.errors.some(e => e.includes('Blind bids are only called')), GA.errors);
 
-    // Build the gap: team 0 bids Nil and Nil (win-trying play busts Nil),
-    // team 1 bids 1 and 1. Team 0 plunges until it trails by 100 or more
-    // and the blind window opens. On the blind hand, team 0 plays to win
-    // and team 1 ducks.
+    // Build the gap: team 0 bids Nil and Nil, team 1 bids 1 and 1. Card
+    // play is balanced (one winner, one ducker per team) so hand 1 does
+    // not blow out, while the Nil bids sink team 0 hand over hand until
+    // it trails by 100 or more and the blind window opens. On the blind
+    // hand, team 0 plays to win and team 1 ducks.
     const bidPlanG = { Alpha: { type: 'bid', bidKind: 'nil' }, Charlie: { type: 'bid', bidKind: 'nil' }, Bravo: { type: 'bid', bidKind: 'num', bidValue: 1 }, Delta: { type: 'bid', bidKind: 'num', bidValue: 1 } };
+    let gRestartOn = true;
+    const tenRestartG0 = makeTenRestarter(GA);
+    const tenRestartG = s => { if (gRestartOn) tenRestartG0(s); };
     const stopsG = [GA, GB, GC, GD].map(c => autoplay(c, {
       bid: () => bidPlanG[c.name],
       blind: () => null, // the blind hand is driven manually below
+      onPhase: c === GA ? tenRestartG : undefined,
       card: () => {
         const s = c.state;
         if (s.teamBlind && s.teamBlind[0]) return s.you.team === 0 ? winCard(c) : duckCard(c);
-        return winCard(c);
+        // Gap building: one win-trying and one ducking player per team
+        // keeps hand 1 book splits balanced (a 10 book blowout on hand
+        // 1 would end the game by the 10 on the first hand rule), while
+        // the double Nil bids still sink team 0 by up to 200 a hand.
+        return (s.you.seat === 0 || s.you.seat === 1) ? winCard(c) : duckCard(c);
       },
     }));
     // A set blind hand drops the team further back, so the blind window
@@ -500,6 +647,7 @@ async function main() {
     while (!madeBlind && blindAttempts < 4) {
       blindAttempts++;
       await GA.waitFor(s => s.phase === 'blind' && s.handNumber > lastBlindHand, 'blind window opens, attempt ' + blindAttempts, 420000);
+      gRestartOn = false; // past hand 1 in this game; the blowout restarter has done its job
       const blindHandNo = GA.state.handNumber;
       lastBlindHand = blindHandNo;
       const bagsBeforeG = GA.state.bags.slice();
@@ -527,7 +675,9 @@ async function main() {
       if (blindAttempts === 1) {
         check('the blind call stands as a team bid from the declarer', GA.state.players[0].bid === 'Blind 6' && GA.state.teamBlind[0].declarerSeat === 0, GA.state.teamBlind);
         check('the partner is covered and adds no bid of their own', GA.state.players[2].bid === 'Blind (team)', GA.state.players[2].bid);
-        await GA.waitFor(s => s.phase === 'bidding', 'normal bidding follows the blind window');
+        // The remaining bids can complete inside one poll gap, so
+        // accept any post window phase as proof bidding followed.
+        await GA.waitFor(s => s.phase === 'bidding' || s.phase === 'playing' || s.phase === 'kitty' || s.phase === 'handEnd', 'normal bidding follows the blind window');
         const charlieErrsBefore = GC.errors.length;
         GC.send({ type: 'bid', bidKind: 'num', bidValue: 3 });
         await sleep(400);
@@ -552,26 +702,253 @@ async function main() {
     for (const c of [GA, GB, GC, GD]) c.close();
 
     // ============ GAME H: Blind Bids on, solo host plus bots, full game ============
-    console.log('\nGAME H - Blind Bids on, quick game to 250, bots fill the table');
+    console.log('\nGAME H - Blind Bids on, points target 250, bots fill the table');
     const HB = new Client('HostB');
     await HB.connect();
     HB.send({ type: 'create', name: 'HostB' });
     await HB.waitMsg(m => m.type === 'joined', 'host H joined');
     HB.send({ type: 'setSettings', settings: { blindBids: true, targetScore: 250 } });
     await HB.waitFor(s => s.settings.blindBids === true && s.settings.targetScore === 250, 'game H rules set');
-    check('host can activate Blind Bids with the quick game', HB.state.settings.blindBids && HB.state.settings.targetScore === 250, HB.state.settings);
+    check('host can activate Blind Bids with the 250 points target', HB.state.settings.blindBids && HB.state.settings.targetScore === 250, HB.state.settings);
+    const tenRestartH = makeTenRestarter(HB);
     const stopHB = autoplay(HB, {
       bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
       blind: () => ({ type: 'blindLook' }),
+      onPhase: tenRestartH,
     });
     HB.send({ type: 'startGame' });
-    await HB.waitFor(s => s.phase === 'gameOver', 'game H plays to a winner', 420000);
+    await HB.waitFor(s => s.phase === 'gameOver' && s.gameOverReason !== 'tenOnFirst', 'game H plays to a winner', 420000);
     stopHB();
     const sawBlindPhase = HB.inbox.some(m => m.type === 'state' && (m.phase === 'blind' || (m.teamBlind && (m.teamBlind[0] || m.teamBlind[1]))));
     console.log('  INFO  blind window seen during game H: ' + sawBlindPhase);
     check('game H has a winning team', HB.state.winnerTeam === 0 || HB.state.winnerTeam === 1, HB.state.winnerTeam);
     check('game H winning team reached the 250 target', HB.state.scores[HB.state.winnerTeam] >= 250 && HB.state.scores[HB.state.winnerTeam] > HB.state.scores[1 - HB.state.winnerTeam], HB.state.scores);
     HB.close();
+
+    // ============ GAME I: Game Format picker and a full Best of 7 bot game ============
+    console.log('\nGAME I - Game Format picker, then a Best of 7 game with bots to 4 rounds');
+    const F1 = new Client('Format');
+    await F1.connect();
+    F1.send({ type: 'create', name: 'Format' });
+    await F1.waitMsg(m => m.type === 'joined', 'host I joined');
+    await F1.waitFor(s => s.phase === 'lobby', 'game I lobby');
+    check('new rooms default to the 500 points format', F1.state.settings.gameFormat === 'points' && F1.state.settings.targetScore === 500, F1.state.settings);
+    F1.send({ type: 'setSettings', settings: { targetScore: 350 } });
+    await F1.waitFor(s => s.settings.targetScore === 350, 'target 350 set');
+    check('format picker accepts the 350 target', F1.state.settings.targetScore === 350, F1.state.settings);
+    F1.send({ type: 'setSettings', settings: { targetScore: 750 } });
+    await F1.waitFor(s => s.settings.targetScore === 750, 'target 750 set');
+    check('format picker accepts the 750 target', F1.state.settings.targetScore === 750, F1.state.settings);
+    F1.send({ type: 'setSettings', settings: { targetScore: 999 } });
+    await sleep(250);
+    check('an off menu target is refused (settings keep the last good value)', F1.state.settings.targetScore === 750, F1.state.settings);
+    F1.send({ type: 'setSettings', settings: { gameFormat: 'bestOf7' } });
+    await F1.waitFor(s => s.settings.gameFormat === 'bestOf7', 'best of 7 set');
+    check('format picker accepts Best of 7', F1.state.settings.gameFormat === 'bestOf7' && JSON.stringify(F1.state.roundsWon) === '[0,0]', F1.state.settings);
+
+    const seenI = { roundHands: new Set(), gameOverRounds: null, earlyOver: false };
+    const tenRestartI = makeTenRestarter(F1);
+    const stopI = autoplay(F1, {
+      bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
+      onPhase: s => {
+        tenRestartI(s);
+        if (s.lastHand && 'roundWinner' in s.lastHand) seenI.roundHands.add(s.lastHand.handNumber);
+        if (s.phase === 'gameOver' && s.gameOverReason === 'bestOf7') {
+          seenI.gameOverRounds = s.roundsWon.slice();
+          if (Math.max(s.roundsWon[0], s.roundsWon[1]) < 4) seenI.earlyOver = true;
+        }
+      },
+    });
+    F1.send({ type: 'startGame' });
+    await F1.waitFor(s => s.phase === 'gameOver' && s.gameOverReason === 'bestOf7', 'game I plays to a Best of 7 winner', 420000);
+    // Let the autoplay observer tick over the final state before
+    // stopping it, so it records the last hand and the game over rounds.
+    await until(() => seenI.gameOverRounds !== null, 'observer records the Best of 7 game over', 10000);
+    stopI();
+    check('Best of 7 game has a winning team', F1.state.winnerTeam === 0 || F1.state.winnerTeam === 1, F1.state.winnerTeam);
+    check('Best of 7 ends at exactly 4 rounds won by the winner', F1.state.roundsWon[F1.state.winnerTeam] === 4 && F1.state.roundsWon[1 - F1.state.winnerTeam] < 4, F1.state.roundsWon);
+    check('Best of 7 game never ended before a team reached 4 rounds', seenI.earlyOver === false && seenI.gameOverRounds !== null && Math.max(seenI.gameOverRounds[0], seenI.gameOverRounds[1]) === 4, seenI.gameOverRounds);
+    check('Best of 7 ends for the bestOf7 reason, not the points target', F1.state.gameOverReason === 'bestOf7', F1.state.gameOverReason);
+    check('every scored hand in the Best of 7 game carried a round result', seenI.roundHands.size >= 4, [...seenI.roundHands]);
+    check('rounds won across both teams add up to the rounds awarded', F1.state.roundsWon[0] + F1.state.roundsWon[1] <= seenI.roundHands.size, { rounds: F1.state.roundsWon, hands: [...seenI.roundHands] });
+    F1.close();
+
+    // ============ GAME J: chat guards and reactions ============
+    console.log('\nGAME J - chat open in the lobby, closed during play, reactions always on');
+    const J1 = new Client('JayOne'), J2 = new Client('JayTwo');
+    await J1.connect(); await J2.connect();
+    J1.send({ type: 'create', name: 'JayOne' });
+    const joinedJ = await J1.waitMsg(m => m.type === 'joined', 'host J joined');
+    J2.send({ type: 'join', code: joinedJ.code, name: 'JayTwo' });
+    await J2.waitMsg(m => m.type === 'joined', 'guest J joined');
+    await J1.waitFor(s => s.phase === 'lobby' && s.players.length === 2, 'game J lobby');
+    check('chat reports open in the lobby', J1.state.chatOpen === true, J1.state.chatOpen);
+    J1.send({ type: 'chat', text: 'Good luck everybody' });
+    await J2.waitFor(s => (s.chat || []).some(e => e.kind === 'chat' && e.text === 'Good luck everybody' && e.name === 'JayOne'), 'lobby chat reaches the other player');
+    check('free text chat is delivered in the lobby', J2.state.chat.some(e => e.text === 'Good luck everybody'));
+    J2.send({ type: 'chat', text: '<b>bold</b> talk' });
+    await J1.waitFor(s => (s.chat || []).some(e => e.text === '<b>bold</b> talk'), 'second lobby chat delivered');
+    check('chat text is carried as raw text for the client to escape', J1.state.chat.some(e => e.text === '<b>bold</b> talk'));
+    J2.send({ type: 'reaction', emoji: '😂' });
+    const fxJ = await J1.waitMsg(m => m.type === 'reactionFx' && m.emoji === '😂', 'lobby reaction fx');
+    check('a preset reaction in the lobby is relayed as an animated event', fxJ.seat === 1 && fxJ.name === 'JayTwo', fxJ);
+    await J1.waitFor(s => (s.chat || []).some(e => e.kind === 'reaction' && e.emoji === '😂' && e.name === 'JayTwo'), 'reaction lands in the chat log state');
+    check('the reaction also lands in the chat log', J1.state.chat.some(e => e.kind === 'reaction' && e.emoji === '😂' && e.name === 'JayTwo'));
+
+    const stopsJ = [J1, J2].map(c => autoplay(c, { bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }), card: () => followCard(c) }));
+    J1.send({ type: 'startGame' });
+    await J1.waitFor(s => s.phase === 'bidding', 'game J bidding opens');
+    check('chat reports closed once the hand starts', J1.state.chatOpen === false, J1.state.chatOpen);
+    J1.send({ type: 'chat', text: 'secret plans partner' });
+    await sleep(350);
+    check('text chat during bidding is rejected with the no table talk notice', J1.errors.some(e => e.includes('Chat is closed during play. No table talk.')), J1.errors);
+    check('the rejected chat never reaches the table', !(J2.state.chat || []).some(e => e.text === 'secret plans partner'));
+    await J1.waitFor(s => s.phase === 'playing', 'game J play begins');
+    J1.send({ type: 'chat', text: 'still secret' });
+    await sleep(350);
+    check('text chat during play is rejected too', J1.errors.filter(e => e.includes('Chat is closed during play')).length >= 2, J1.errors);
+    J2.send({ type: 'reaction', emoji: '♠' });
+    await sleep(350);
+    check('a non preset reaction is rejected during play (no suit symbols at the table)', J2.errors.some(e => e.includes('not on the table')), J2.errors);
+    J2.send({ type: 'reaction', emoji: '😎' });
+    const fxJ2 = await J1.waitMsg(m => m.type === 'reactionFx' && m.emoji === '😎', 'in play reaction fx');
+    check('a preset reaction during play is relayed to the table', fxJ2.seat === 1 && fxJ2.name === 'JayTwo', fxJ2);
+    // Between hands: stop the drivers and finish the hand manually.
+    // Nobody sends nextHand, so the hand summary persists and the
+    // between hands chat check is exact rather than a race.
+    for (const stop of stopsJ) stop();
+    await driveToHandEnd([J1, J2]);
+    check('chat reports open again between hands', J1.state.chatOpen === true, J1.state.chatOpen);
+    J1.send({ type: 'chat', text: 'Good hand all' });
+    await J2.waitFor(s => (s.chat || []).some(e => e.text === 'Good hand all'), 'between hands chat delivered');
+    check('text chat is accepted again between hands', J2.state.chat.some(e => e.text === 'Good hand all'));
+    J1.close(); J2.close();
+
+    // ============ GAME K1: renege attempt with the toggle OFF is rejected ============
+    console.log('\nGAME K1 - Renege Call Outs off: an off suit play is refused as before');
+    const K1A = new Client('Alpha'), K1B = new Client('Bravo'), K1C = new Client('Charlie'), K1D = new Client('Delta');
+    for (const c of [K1A, K1B, K1C, K1D]) await c.connect();
+    K1A.send({ type: 'create', name: 'Alpha' });
+    const joinedK1 = await K1A.waitMsg(m => m.type === 'joined', 'host K1 joined');
+    for (const c of [K1B, K1C, K1D]) { c.send({ type: 'join', code: joinedK1.code, name: c.name }); await c.waitMsg(m => m.type === 'joined', c.name + ' K1 joined'); }
+    check('Renege Call Outs default OFF in a new room', K1A.state.settings.renegeCallOuts === false, K1A.state.settings);
+    const k1 = { tried: false };
+    const stopsK1 = [K1A, K1B, K1C, K1D].map(c => autoplay(c, {
+      bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
+      card: s => {
+        if (c === K1B && !k1.tried && s.trick.length) {
+          const led = G.effectiveSuit(s.trick[0].card, s.settings);
+          const hasLed = s.you.hand.some(x => G.effectiveSuit(x, s.settings) === led);
+          const off = s.you.hand.find(x => G.effectiveSuit(x, s.settings) !== led);
+          if (hasLed && off) { k1.tried = true; return off.id; }
+        }
+        return followCard(c);
+      },
+    }));
+    K1A.send({ type: 'startGame' });
+    await until(() => k1.tried && K1B.errors.some(e => e.includes('follow suit')), 'off suit attempt rejected with the toggle off', 240000);
+    check('toggle OFF: an off suit play while holding the led suit is rejected', K1B.errors.some(e => e.includes('follow suit')), K1B.errors);
+    await K1A.waitFor(s => !!s.lastHand, 'K1 hand completes legally');
+    check('toggle OFF: the hand still completes all 13 tricks', K1A.state.lastHand.tricks.reduce((a, b) => a + b, 0) === 13, K1A.state.lastHand.tricks);
+    for (const stop of stopsK1) stop();
+    for (const c of [K1A, K1B, K1C, K1D]) c.close();
+
+    // ============ GAME K2: renege with the toggle ON, call outs adjudicated ============
+    console.log('\nGAME K2 - Renege Call Outs on: a real renege, a proven call, a false call');
+    const KA = new Client('Alpha'), KB = new Client('Bravo'), KC = new Client('Charlie'), KD = new Client('Delta');
+    for (const c of [KA, KB, KC, KD]) await c.connect();
+    KA.send({ type: 'create', name: 'Alpha' });
+    const joinedK2 = await KA.waitMsg(m => m.type === 'joined', 'host K2 joined');
+    for (const c of [KB, KC, KD]) { c.send({ type: 'join', code: joinedK2.code, name: c.name }); await c.waitMsg(m => m.type === 'joined', c.name + ' K2 joined'); }
+    KA.send({ type: 'setSettings', settings: { renegeCallOuts: true } });
+    await KA.waitFor(s => s.settings.renegeCallOuts === true, 'renege rule set');
+    check('Renege Call Outs toggle appears in settings once the host activates it', KA.state.settings.renegeCallOuts === true, KA.state.settings);
+    KA.send({ type: 'callOut', accusedSeat: 1, trickN: 1 });
+    await sleep(300);
+    check('a call out before any book is complete is refused', KA.errors.some(e => e.includes('books are on the table') || e.includes('No completed books')), KA.errors);
+    const k2 = { done: false, trickN: null };
+    const stopsK2 = [KA, KB, KC, KD].map(c => autoplay(c, {
+      bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
+      card: s => {
+        if (c === KB && !k2.done && s.trick.length) {
+          const led = G.effectiveSuit(s.trick[0].card, s.settings);
+          const hasLed = s.you.hand.some(x => G.effectiveSuit(x, s.settings) === led);
+          const off = s.you.hand.find(x => G.effectiveSuit(x, s.settings) !== led);
+          if (hasLed && off) { k2.done = true; k2.trickN = s.tricksWon.reduce((a, b) => a + b, 0) + 1; return off.id; }
+        }
+        return followCard(c);
+      },
+    }));
+    KA.send({ type: 'startGame' });
+    await until(() => k2.done, 'Bravo reneges at the first opportunity', 240000);
+    await KA.waitFor(s => (s.handTricks || []).length >= k2.trickN, 'the reneged book is on record');
+    check('toggle ON: the off suit play was accepted and the book recorded', (KA.state.handTricks || []).length >= k2.trickN && KA.state.handTricks[k2.trickN - 1].plays.some(p => p.seat === 1), KA.state.handTricks && KA.state.handTricks.length);
+    check('the public book record carries no secret held suit data', !('renege' in KA.state.handTricks[k2.trickN - 1].plays[0]) && !('heldCardLabel' in KA.state.handTricks[k2.trickN - 1].plays[0]), Object.keys(KA.state.handTricks[k2.trickN - 1].plays[0]));
+    // Stop the drivers: the rest of the hand is driven manually so no
+    // nextHand can fire before the call outs land.
+    for (const stop of stopsK2) stop();
+    KA.send({ type: 'callOut', accusedSeat: 2, trickN: 1 });
+    await sleep(300);
+    check('accusing your own partner is refused', KA.errors.some(e => e.includes('own partner')), KA.errors);
+    KA.send({ type: 'callOut', accusedSeat: 1, trickN: k2.trickN });
+    const coProven = await KA.waitMsg(m => m.type === 'callOutResult' && m.accuserSeat === 0, 'proven call out result');
+    check('a true accusation on the right book resolves RENEGE PROVEN', coProven.proven === true && coProven.accusedSeat === 1 && coProven.trickN === k2.trickN && coProven.penalizedTeam === 1, coProven);
+    check('the proof names the led suit card the accused held at that moment', typeof coProven.heldCardLabel === 'string' && coProven.heldCardLabel.length > 0, coProven.heldCardLabel);
+    const coProvenB = await KB.waitMsg(m => m.type === 'callOutResult' && m.proven === true, 'proven result reaches the accused too');
+    check('the call out result is announced to the whole table', coProvenB.accuserName === 'Alpha', coProvenB);
+    KC.send({ type: 'callOut', accusedSeat: 3, trickN: 1 });
+    await sleep(300);
+    check('a second accusation by the same team in the same hand is refused', KC.errors.some(e => e.includes('already called one out')), KC.errors);
+    KD.send({ type: 'callOut', accusedSeat: 0, trickN: 1 });
+    const coFalse = await KD.waitMsg(m => m.type === 'callOutResult' && m.accuserSeat === 3, 'false call out result');
+    check('a false accusation (clean player) resolves against the accusing team', coFalse.proven === false && coFalse.penalizedTeam === 1 && coFalse.heldCardLabel === null, coFalse);
+    await driveToHandEnd([KA, KB, KC, KD]);
+    const lhK = KA.state.lastHand;
+    check('K2 hand reached its summary with both call outs on record', !!lhK && JSON.stringify(lhK.bookAdjust) === '[0,-6]', lhK && lhK.bookAdjust);
+    const rawT1 = lhK.tricks[1] + lhK.tricks[3];
+    check('the reneging team lost 3 books and the false accusing team lost 3 more at scoring', lhK.results[1].teamTricks === Math.max(0, rawT1 - 6), { adjusted: lhK.results[1].teamTricks, raw: rawT1 });
+    let kMathOk = true;
+    for (const res of lhK.results) {
+      const adj = G.adjustTeamTricks(res.seats.map(seat => lhK.tricks[seat]), lhK.bookAdjust[res.team]);
+      const expect = G.scoreTeam(res.seats.map(() => num(3)), adj, 0);
+      if (expect.total !== res.total || expect.teamTricks !== res.teamTricks) kMathOk = false;
+    }
+    check('K2 hand totals match the independent recomputation with adjustments', kMathOk, lhK.results.map(r => r.total));
+    check('accusation records show one used call per team with their outcomes', KA.state.accusations[0].used === true && KA.state.accusations[0].proven === true && KA.state.accusations[1].used === true && KA.state.accusations[1].proven === false, KA.state.accusations);
+    for (const c of [KA, KB, KC, KD]) c.close();
+
+    // ============ GAME K3: a call out during handEnd re-scores the hand ============
+    console.log('\nGAME K3 - a false call out at the hand summary re-scores the hand');
+    const K3H = new Client('HostK');
+    await K3H.connect();
+    K3H.send({ type: 'create', name: 'HostK' });
+    await K3H.waitMsg(m => m.type === 'joined', 'host K3 joined');
+    K3H.send({ type: 'setSettings', settings: { renegeCallOuts: true } });
+    await K3H.waitFor(s => s.settings.renegeCallOuts === true, 'K3 renege rule set');
+    K3H.send({ type: 'startGame' });
+    // A 10 book blowout on hand 1 ends the game on the spot (the 10 on
+    // the first hand rule), so restart until a hand ends normally.
+    for (let attempt = 0; attempt < 6 && K3H.state.phase !== 'handEnd'; attempt++) {
+      await driveToHandEnd([K3H]);
+      if (K3H.state.phase === 'gameOver') {
+        K3H.send({ type: 'playAgain' });
+        await K3H.waitFor(s => s.phase === 'lobby', 'K3 back to lobby after a blowout');
+        K3H.send({ type: 'startGame' });
+      }
+    }
+    check('K3 hand ends with the bots never reneging (any call is false)', K3H.state.phase === 'handEnd' && !!K3H.state.lastHand, K3H.state.phase);
+    const lhBefore = K3H.state.lastHand;
+    K3H.send({ type: 'callOut', accusedSeat: 1, trickN: 1 });
+    const coK3 = await K3H.waitMsg(m => m.type === 'callOutResult', 'K3 call out result');
+    check('a call out is accepted during the hand summary', coK3.proven === false && coK3.penalizedTeam === K3H.state.you.team, coK3);
+    await K3H.waitFor(s => !!s.lastHand && s.lastHand.bookAdjust && s.lastHand.bookAdjust[K3H.state.you.team] === -3, 'hand re-scored with the penalty');
+    const lhK3 = K3H.state.lastHand;
+    const myTeam = K3H.state.you.team;
+    const rawMine = lhK3.tricks[myTeam] + lhK3.tricks[myTeam + 2];
+    check('the re-scored hand takes 3 books off the accusing team', lhK3.results[myTeam].teamTricks === Math.max(0, rawMine - 3), { adjusted: lhK3.results[myTeam].teamTricks, raw: rawMine });
+    check('the re-scored totals differ from the first scoring where the penalty bites', rawMine >= 3 ? lhK3.results[myTeam].total !== lhBefore.results[myTeam].total || lhK3.results[myTeam].teamTricks !== lhBefore.results[myTeam].teamTricks : true, { before: lhBefore.results[myTeam].total, after: lhK3.results[myTeam].total });
+    check('the board scores match the re-scored hand', JSON.stringify(K3H.state.scores) === JSON.stringify(lhK3.scores), K3H.state.scores);
+    K3H.close();
   } finally {
     server.kill();
   }
