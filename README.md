@@ -41,7 +41,7 @@ Optional environment variables:
    team bid is the two partners' bids added together. Exception: with the
    First Hand Bids Itself rule on, hand 1 has no bidding round at all.
    With Blind Bids on, a blind window comes before bidding on any hand
-   where a team trails by 100 or more: see House Rule 5.
+   where a team trails by 100 or more: see House Rule 4.
 4. **Kitty exchange** (Kitty rule only) - the highest individual bidder
    picks up the kitty, then puts 4 cards back. Ties go to the earliest
    bidder. Exception: with First Hand Bids Itself also on, hand 1 has no
@@ -51,9 +51,12 @@ Optional environment variables:
    a hand is all spades. Trick winner leads the next trick.
 6. **Score** - the hand breakdown shows every team's math: bid, books, base
    points, sandbags, Nil and Possible results. Host deals the next hand.
-7. **Win** - first team to the target score wins. If both teams cross the
-   target on the same hand, the higher score wins; a dead tie plays another
-   hand.
+7. **Win** - depends on the Game Format the host picked (see below). In a
+   points game, the first team to the target score wins; if both teams
+   cross the target on the same hand, the higher score wins and a dead
+   tie plays another hand. In Best of 7, the first team to win 4 rounds
+   wins. In every format, a team that takes 10 or more books on hand 1
+   wins the whole game on the spot.
 
 Dropped connections are safe: rejoin with the same name and the room code
 (the phone remembers your seat token) and your seat, hand, and score are
@@ -71,7 +74,44 @@ restored.
   take even one. A Nil bidder's tricks still count toward the team total
   for the partner's bid. Both partners may bid Nil; each is judged on its
   own.
-- **Target:** 500 points standard. The Quick Game House Rule plays to 250.
+- **Target:** set by the Game Format below.
+
+## Game Format (host picks in the lobby)
+
+The Quick Game toggle is gone. The host now picks the finish line from a
+format picker in the lobby:
+
+- **Points: 250, 350, 500, or 750** (500 is the default). First team to
+  reach the target wins; if both teams cross it on the same hand, the
+  higher score wins, and a dead tie plays another hand.
+- **Best of 7:** no points target ends the game. Each completed hand is
+  a round. **Round winner, exact definition:** a team that was set on
+  the hand cannot win the round. Among the teams that were not set, the
+  team with the higher hand score wins the round. If the eligible teams
+  tie on hand score, or both teams were set, the round goes to neither
+  team. The first team to win 4 rounds wins the game. Scores still add
+  up hand to hand for the scoreboard, but only rounds end a Best of 7
+  game. The client shows rounds won for both teams (first to 4).
+
+## Boston
+
+A team that takes **every book in a hand** (13 of 13, or 12 of 12 with
+the Kitty on) runs a Boston. The server flags it on the hand result
+(`bostonTeam`) and the client celebrates it with a full table overlay.
+A Boston changes no scoring by itself; the hand scores exactly as bid
+and played. (On hand 1, a Boston also triggers the 10 on the first hand
+win below.)
+
+## 10 on the first hand
+
+If a team takes **10 or more books on the first hand of the game**, that
+team immediately wins the whole game, in every format, whatever the
+score or the rounds say. The server ends the game at hand 1 scoring
+with the game over reason `tenOnFirst`, and the client shows the
+special 10 ON THE FIRST HAND celebration over the final standings. With
+the Kitty on, a hand has 12 books and 10 or more still triggers it. The
+rule applies on First Hand Bids Itself hands too (that hand has books,
+just no bids).
 
 ## The signature bid: 2 and a Possible
 
@@ -101,8 +141,7 @@ number. Exact scoring, as implemented:
    kitty (ties go to the earliest bidder), looks at all 16 cards, and puts
    any 4 back face down. The discards are out of the hand and score
    nothing. The hand plays 12 tricks.
-3. **Quick Game** - play to 250 instead of 500.
-4. **First Hand Bids Itself** - hand 1 has no bidding round at all: no
+3. **First Hand Bids Itself** - hand 1 has no bidding round at all: no
    number bids, no Nil, and no signature bid. The hand plays out and each
    team's bid for that hand is set after the fact to the number of books
    the team actually took. Exact scoring for hand 1: 10 points per book
@@ -114,7 +153,7 @@ number. Exact scoring, as implemented:
    has no highest bidder, so the dealer picks up the kitty and puts any 4
    back on that hand; hands 2 and later use the high bidder as usual. The
    target score is unchanged.
-5. **Blind Bids** - **a blind bid is a team bid.** At the start of a hand,
+4. **Blind Bids** - **a blind bid is a team bid.** At the start of a hand,
    if a team trails the other team by 100 points or more (score difference
    of 100 or more, using the current game scores), the hand opens with a
    blind window: the trailing team's cards are dealt face down and are
@@ -140,10 +179,91 @@ number. Exact scoring, as implemented:
    value counts in the high bid comparison, and if the declarer is the
    highest bidder at the table they do the kitty exchange, seeing the
    kitty when they pick it up.
+5. **Renege Call Outs** - with this rule on, the table plays like a real
+   one: a player MAY play off suit while still holding the led suit. The
+   server allows it and secretly records, for every completed book, each
+   player's card and whether that player still held the led suit at that
+   moment. Any player may call out an opponent during the hand (after at
+   least one book is complete) or at the hand summary, but the accuser
+   must name the accused player AND the exact book it happened on, and
+   each team gets ONE call per hand. The server rules immediately and
+   announces the verdict to the whole table. **Penalty: 3 books.** If
+   the call is proven, the reneging team loses 3 books from its count
+   for the hand; if the call is false, the accusing team loses 3 books
+   instead (a team's count never drops below zero). **Order of
+   operations:** book adjustments are applied BEFORE bids are judged,
+   and before the Boston and 10 on the first hand checks, so a proven
+   renege can set a team, kill a Boston, or take away a first hand 10.
+   A call made at the hand summary re-scores the hand on the spot
+   (totals, board scores, and any game over check all use the adjusted
+   numbers); call outs close once the next hand is dealt. The only
+   proof shown is that book's cards, which were already public, plus
+   the one led suit card the accused was holding at that moment; no
+   unplayed card is ever revealed. Bots never renege: they always
+   follow suit when they can, even with this rule on. With the rule
+   off, follow suit is hard enforced exactly as before and no call out
+   button appears.
 
-**Format:** v1 plays **Partners** format only (seats 1 and 3 vs seats 2
-and 4). A Cutthroat (every player for themselves) format is not in v1 and
-there is no toggle for it; it is a candidate for a later version.
+## Chat and reactions (no table talk)
+
+The chat drawer (pill at the bottom right, with an unread badge) is
+open in the lobby, between hands, and after the game. During the blind
+window, bidding, the kitty exchange, and play, free text chat is
+CLOSED, and the server itself rejects it with "Chat is closed during
+play. No table talk." That is the anti strategy rule: nothing typed at
+the table can carry a signal to a partner. During play, players send
+preset reactions instead: 😂 😎 👏 🔥 😮 🎉 😅 🤝. A reaction floats
+big over the sender's seat for everyone and leaves a small entry in
+the chat log. The set is curated on purpose: no suits, no numbers, no
+card or bid references, and the server rejects anything not on the
+list. Chat history is kept per room and shown to anyone who joins.
+Bots never chat and never react.
+
+**Table format:** play is **Partners** only (seats 1 and 3 vs seats 2
+and 4). A Cutthroat (every player for themselves) format is not in the
+game and there is no toggle for it; it is a candidate for a later
+version. (The Game Format picker above is about the finish line, not
+the table format.)
+
+## Animations
+
+All animation is CSS and JS inside the single client file. No external
+assets, no CDN.
+
+- **Cutting with spades** - the server flags every completed trick that
+  was cut (the winner took it with a trump over a non trump lead). The
+  winning card pulses big with a red and gold flash, the trick panel
+  calls out CUT with the cutter's name, and the last book line notes
+  the cut. The first time spades are broken in a hand, a SPADES BROKEN
+  callout fires.
+- **Trick flow** - played cards slide into the table, and during the
+  pause after a trick the finished book stays on the table with the
+  winner's slot lit gold while the winning card collects with a pulse.
+- **Boston** - a full table celebration overlay: big BOSTON text,
+  falling confetti, and the team that took every book, named. It shows
+  for about 3 seconds and can be tapped away.
+- **10 on the first hand** - a bigger, blue lit celebration overlay:
+  10 ON THE FIRST HAND, naming the winning team, over the final
+  standings.
+- **Hand end** - the score breakdown panel animates in.
+- **Reactions** - a preset reaction floats up big over the sender's
+  seat and fades, about a second and a half.
+- **Call out verdicts** - a proven or false renege call lands as a big
+  table callout (RENEGE PROVEN or FALSE ACCUSATION) naming the teams
+  and the 3 book penalty.
+
+### Celebration preview hooks (for screenshots and graphics review)
+
+Open the home page with a query string to preview a celebration state
+without playing a game. Preview only: it draws over the home screen
+and never touches server logic or a live game.
+
+- `?demo=cut` - a sample trick where a spade cuts in, with the CUT callout
+- `?demo=broken` - the SPADES BROKEN callout over a sample trick
+- `?demo=boston` - the BOSTON celebration overlay
+- `?demo=ten` - the 10 ON THE FIRST HAND celebration overlay
+- `?demo=callout` - the Renege Call Out panel over sample books
+- `?demo=chat` - the chat drawer open with sample table talk
 
 ## Bots
 
@@ -170,7 +290,7 @@ game.js            Pure logic: deck, trump ranking, tricks, legal plays, scoring
 bots.js            Bot bidding, card play, and kitty choices
 public/index.html  The entire phone client (no build step, no CDN)
 test/e2e-test.js   Unit checks plus scripted WebSocket games
-test/last-run.log  Latest test output (120 checks)
+test/last-run.log  Latest test output (205 checks)
 ```
 
 ## Test
@@ -198,8 +318,26 @@ blind after looking, the 6 to 10 range enforced, the partner covered and
 unable to add a bid, a scripted blind hand whose score is recomputed
 independently from the team bid formula (double pay on a made blind, the
 normal set rate on a miss, both checked in the scoring unit tests), and a
-full bot game with Blind Bids on played to a winner. Latest verified
-result: **120 passed, 0 failed**, in two consecutive runs.
+full bot game with Blind Bids on played to a winner. Game Format
+coverage: the picker accepting 250, 350, 500, and 750 and refusing an
+off menu target, a full Best of 7 bot game ending at exactly 4 rounds
+won with the bestOf7 reason, the round winner definition unit tested
+(a set team cannot win the round, a tie awards neither), the 10 on the
+first hand rule ending a steered game at hand 1 with the tenOnFirst
+reason (and scored at unit level in every format, Kitty included), the
+Boston flag on an all books hand, and cut detection on a trick won by
+trumping a non trump lead. Chat coverage: text delivered in the lobby
+and between hands, rejected during bidding and play with the no table
+talk notice, a preset reaction relayed during play, and a non preset
+reaction refused. Renege Call Outs coverage: the toggle in settings,
+an off suit play rejected with the rule off, the same play accepted
+and secretly recorded with the rule on, the public book record carrying
+no secret data, a partner accusation refused, a true accusation on the
+right book proven with 3 books off the reneging team, a second call by
+the same team refused, a false accusation costing the accusing team 3
+books, hand totals recomputed independently with the adjustments, and
+a call out at the hand summary re-scoring the hand. Latest verified
+result: **205 passed, 0 failed**, in two consecutive runs.
 
 ## Deploy notes (not deployed)
 

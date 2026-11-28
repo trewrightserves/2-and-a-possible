@@ -87,6 +87,73 @@ function trickWinner(plays, settings) {
   return best;
 }
 
+// True when the trick was CUT: the led suit is not trump and the winning
+// card is a trump (a spade, a joker, or a JJDD deuce) played over it.
+// A trick led with a spade and won by a bigger spade is not a cut.
+function isCutTrick(plays, settings) {
+  if (!plays || !plays.length) return false;
+  const ledSuit = effectiveSuit(plays[0].card, settings);
+  if (ledSuit === 'S') return false;
+  const winIdx = trickWinner(plays, settings);
+  return isTrump(plays[winIdx].card, settings);
+}
+
+// Decides everything that follows from a scored hand. Pure function: the
+// server calls it from scoreHand and the tests drive it with constructed
+// states.
+// Input:
+//   handNumber   1 based hand index that was just scored
+//   teamBooks    [books taken by team 0, books taken by team 1]
+//   totalBooks   books in the hand (13, or 12 with the Kitty)
+//   handTotals   [hand score for team 0, hand score for team 1]
+//   handSets     [team 0 was set, team 1 was set]
+//   scores       game scores AFTER this hand's totals are added
+//   targetScore  points target when gameFormat is 'points'
+//   gameFormat   'points' | 'bestOf7'
+//   roundsWon    [rounds won by team 0, rounds won by team 1] BEFORE this hand
+// Returns:
+//   bostonTeam     team that took every book, or null
+//   tenOnFirstTeam team that took 10 or more books on hand 1, or null
+//   roundWinner    Best of 7 round winner, or null (always null in points play)
+//   roundsWonAfter rounds won after this hand
+//   winnerTeam     game winner, or null when the game continues
+//   gameOverReason 'tenOnFirst' | 'bestOf7' | 'target' | null
+//
+// Exact definitions:
+//   Boston: a team takes every book in the hand (13 of 13, or 12 of 12
+//   with the Kitty). A celebration only; scoring is unchanged.
+//   10 on the first hand: on hand 1 only, a team taking 10 or more books
+//   wins the whole game on the spot, in every format.
+//   Best of 7 round winner: a set team cannot win the round. Among the
+//   teams that were not set, the higher hand score wins the round. A tie
+//   between the eligible teams, or both teams being set, gives the round
+//   to neither team. First team to 4 rounds won takes the game; the
+//   points target never ends a Best of 7 game.
+function evaluateHandEnd(input) {
+  const { handNumber, teamBooks, totalBooks, handTotals, handSets, scores, targetScore, gameFormat, roundsWon } = input;
+  let bostonTeam = null;
+  for (let t = 0; t < 2; t++) if (teamBooks[t] === totalBooks) bostonTeam = t;
+  let tenOnFirstTeam = null;
+  if (handNumber === 1) for (let t = 0; t < 2; t++) if (teamBooks[t] >= 10) tenOnFirstTeam = t;
+  let roundWinner = null;
+  if (gameFormat === 'bestOf7') {
+    const eligible = [0, 1].filter(t => !handSets[t]);
+    if (eligible.length === 1) roundWinner = eligible[0];
+    else if (eligible.length === 2 && handTotals[0] !== handTotals[1]) roundWinner = handTotals[0] > handTotals[1] ? 0 : 1;
+  }
+  const roundsWonAfter = [roundsWon[0], roundsWon[1]];
+  if (roundWinner !== null) roundsWonAfter[roundWinner] += 1;
+  let winnerTeam = null, gameOverReason = null;
+  if (tenOnFirstTeam !== null) {
+    winnerTeam = tenOnFirstTeam; gameOverReason = 'tenOnFirst';
+  } else if (gameFormat === 'bestOf7') {
+    for (let t = 0; t < 2; t++) if (roundsWonAfter[t] >= 4) { winnerTeam = t; gameOverReason = 'bestOf7'; }
+  } else if ((scores[0] >= targetScore || scores[1] >= targetScore) && scores[0] !== scores[1]) {
+    winnerTeam = scores[0] > scores[1] ? 0 : 1; gameOverReason = 'target';
+  }
+  return { bostonTeam, tenOnFirstTeam, roundWinner, roundsWonAfter, winnerTeam, gameOverReason };
+}
+
 // Legal cards from a hand given the current trick (array of plays, may be
 // empty when leading). Must follow the led effective suit if able.
 // Lead restriction: spades cannot be led until broken, unless the leader
@@ -229,6 +296,24 @@ function scoreSelfBidTeam(tricks, bagsBefore) {
   };
 }
 
+// Applies a book adjustment (Renege Call Outs penalty) to a team's pair
+// of per seat trick counts. adj is 0 or negative (books lost). Books are
+// deducted from the seat that took more books first; the pair total
+// never drops below 0. Returns a new pair for the scoring functions, so
+// bid judging, Boston, and 10 on the first hand all see the adjusted
+// count. The raw per seat counts stay untouched for display.
+function adjustTeamTricks(tricks, adj) {
+  const out = [tricks[0], tricks[1]];
+  if (!adj || adj >= 0) return out;
+  let cut = Math.min(-adj, out[0] + out[1]);
+  const order = out[0] >= out[1] ? [0, 1] : [1, 0];
+  for (const i of order) {
+    const d = Math.min(cut, out[i]);
+    out[i] -= d; cut -= d;
+  }
+  return out;
+}
+
 // Sort a hand for display: spades (trump) first by power, then other suits.
 function sortHand(hand, settings) {
   const suitOrder = { S: 0, H: 1, D: 2, C: 3, J: 0 };
@@ -242,6 +327,6 @@ function sortHand(hand, settings) {
 
 module.exports = {
   SUITS, SUIT_LABEL, buildDeck, handSizeFor, kittySizeFor,
-  effectiveSuit, isTrump, trumpPower, trickWinner, legalCards,
-  bidValue, parseBid, bidLabel, scoreTeam, scoreSelfBidTeam, sortHand, rankLabel,
+  effectiveSuit, isTrump, trumpPower, trickWinner, isCutTrick, evaluateHandEnd, legalCards,
+  bidValue, parseBid, bidLabel, scoreTeam, scoreSelfBidTeam, adjustTeamTricks, sortHand, rankLabel,
 };

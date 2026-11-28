@@ -18,6 +18,18 @@ const TRICK_PAUSE_MS = parseInt(process.env.TRICK_PAUSE_MS || '1100', 10);
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const rooms = new Map();
 
+// Chat rule: free text chat is open in the lobby, between hands, and at
+// game over. During blind, bidding, kitty, and playing it is closed
+// server side (no table talk that can carry strategy). Reactions from
+// this preset list are allowed in every phase. The list is curated to
+// carry no strategy: no cards, no suits, no digits, no bidding words.
+const CHAT_OPEN_PHASES = ['lobby', 'handEnd', 'gameOver'];
+const PRESET_REACTIONS = ['😂', '😎', '👏', '🔥', '😮', '🎉', '😅', '🤝'];
+const CHAT_MIN_INTERVAL_MS = 400;
+const REACTION_MIN_INTERVAL_MS = 800;
+// Renege Call Outs penalty: books lost by the penalized team at scoring.
+const RENEGE_PENALTY_BOOKS = 3;
+
 function newCode() {
   let code;
   do {
@@ -30,11 +42,13 @@ function newToken() { return crypto.randomBytes(16).toString('hex'); }
 
 function defaultSettings() {
   return {
-    targetScore: 500,  // 500 | 250 (House Rule: quick game)
+    targetScore: 500,  // points target when gameFormat is 'points': 250 | 350 | 500 | 750
+    gameFormat: 'points', // Game Format: 'points' (race to targetScore) or 'bestOf7' (first to 4 rounds won)
     jjdd: false,       // House Rule: Joker Joker Deuce Deuce
     kitty: false,      // House Rule: play with the kitty
     firstHandBidsItself: false, // House Rule: no bidding on hand 1, the hand scores what it takes
     blindBids: false,  // House Rule: a team down 100 or more may call a blind team bid before seeing cards
+    renegeCallOuts: false, // House Rule: off suit play is allowed and can be called out (see handTricks)
     format: 'partners' // Partners is the v1 format (seats 0+2 vs 1+3)
   };
 }
@@ -46,6 +60,7 @@ function makePlayer(name) {
     ws: null, connected: false, isBot: false, personality: null,
     hand: [], bid: null, tricks: 0, _botTimer: null, _botFor: null,
     blindDecision: 'none', // none | pending | blind | look | covered
+    lastChatAt: 0, lastReactionAt: 0,
   };
 }
 function makeBot(room) {
@@ -65,6 +80,7 @@ function makeRoom(host) {
     phase: 'lobby', settings: defaultSettings(),
     dealerIdx: 0, handNumber: 0,
     scores: [0, 0], bags: [0, 0],
+    roundsWon: [0, 0], gameOverReason: null,
     bids: [null, null, null, null],
     blindEligible: [false, false], teamBlind: [null, null],
     bidTurn: null, currentTurn: null, leaderIdx: null,
@@ -72,11 +88,29 @@ function makeRoom(host) {
     kitty: [], kittyCards: [], kittyWinnerIdx: null,
     lastHand: null, lastTrick: null, winnerTeam: null,
     trickTimer: null, createdAt: Date.now(), emptySince: null,
+    chatLog: [],
+    // Renege Call Outs state for the current hand.
+    handTricks: [],      // completed tricks with secret renege records
+    trickRecords: [],    // records for the trick currently being played
+    accusations: [null, null], // per team: the adjudicated call out this hand
+    bookAdjust: [0, 0],  // per team book adjustments applied at scoring
+    lastCallOut: null,
+    scoreSnapshot: null, // scores/bags/roundsWon at hand start (handEnd re-score base)
   };
   rooms.set(room.code, room);
   return room;
 }
 function teamOf(seat) { return seat % 2; }
+// Legal card ids for the player whose turn it is, honoring the Renege
+// Call Outs toggle: with the toggle on and a trick already led, any card
+// in hand may be played (following suit is a table rule, not a server
+// block). Leading is unchanged: spades still cannot be led before they
+// break, and that comes from legalCards.
+function legalIdsFor(room, player) {
+  const legal = G.legalCards(player.hand, room.trick, room.settings, room.spadesBroken);
+  if (room.settings.renegeCallOuts && room.trick.length > 0) return player.hand.map(c => c.id);
+  return legal.map(c => c.id);
+}
 // True while the First Hand Bids Itself rule is running this room: the
 // setting is on and the current (or just scored) hand is hand 1.
 function isSelfBidHand(room) { return !!(room.settings.firstHandBidsItself && room.handNumber === 1); }
@@ -119,7 +153,7 @@ function stateFor(room, me) {
       bid: me.bid, tricks: me.tricks,
       isBot: !!me.isBot,
       legal: room.phase === 'playing' && room.currentTurn === mySeat
-        ? G.legalCards(me.hand, room.trick, room.settings, room.spadesBroken).map(c => c.id) : [],
+        ? legalIdsFor(room, me) : [],
       kittyCards: room.phase === 'kitty' && room.kittyWinnerIdx === mySeat ? (room.kittyCards || []) : [],
     },
     players: room.players.map((p, i) => ({
@@ -145,10 +179,27 @@ function stateFor(room, me) {
     kittyCount: (room.kittyCards || []).length,
     lastHand: room.lastHand,
     winnerTeam: room.winnerTeam,
+    roundsWon: room.roundsWon,
+    gameOverReason: room.gameOverReason,
+    chat: room.chatLog.slice(-50),
+    chatOpen: CHAT_OPEN_PHASES.includes(room.phase),
+    // Public view of completed tricks for the call out panel: cards and
+    // seats only. The secret renege record (who held the led suit) is
+    // never sent.
+    handTricks: room.handTricks.map(t => ({
+      n: t.n, ledSuit: t.ledSuit,
+      plays: t.plays.map(p => ({ seat: p.seat, name: room.players[p.seat].name, card: p.card })),
+    })),
+    accusations: room.accusations.map(a => a
+      ? { used: true, proven: a.proven, accusedSeat: a.accusedSeat, trickN: a.trickN, accuserSeat: a.accuserSeat }
+      : { used: false }),
+    bookAdjust: room.bookAdjust.slice(),
+    lastCallOut: room.lastCallOut,
     standings: [0, 1].map(t => ({ team: t, score: room.scores[t], bags: room.bags[t], players: [room.players[t], room.players[t + 2]].filter(Boolean).map(p => p.name) })),
   };
 }
 function send(player, obj) { if (player.ws && player.ws.readyState === 1) player.ws.send(JSON.stringify(obj)); }
+function broadcastEvent(room, obj) { for (const p of room.players) if (p.connected) send(p, obj); }
 function fail(player, message) { send(player, { type: 'error', message }); }
 function broadcast(room) { for (const p of room.players) if (p.connected) send(p, stateFor(room, p)); driveBots(room); }
 
@@ -206,6 +257,7 @@ function bidMsg(bid) {
 // ---------- hand flow ----------
 function startGame(room) {
   room.scores = [0, 0]; room.bags = [0, 0];
+  room.roundsWon = [0, 0]; room.gameOverReason = null;
   room.handNumber = 0; room.dealerIdx = 0; room.winnerTeam = null; room.lastHand = null;
   startHand(room);
 }
@@ -227,6 +279,12 @@ function startHand(room) {
   room.tricksWon = [0, 0, 0, 0];
   room.trick = []; room.lastTrick = null;
   room.spadesBroken = false;
+  room.handTricks = [];
+  room.trickRecords = [];
+  room.accusations = [null, null];
+  room.bookAdjust = [0, 0];
+  room.lastCallOut = null;
+  room.scoreSnapshot = { scores: room.scores.slice(), bags: room.bags.slice(), roundsWon: room.roundsWon.slice() };
   room.kittyWinnerIdx = null;
   room.currentTurn = null; room.leaderIdx = null;
   if (isSelfBidHand(room)) {
@@ -317,7 +375,12 @@ function completeTrick(room) {
   room.lastTrick = {
     plays: room.trick.map(t => ({ seat: t.playerIdx, name: room.players[t.playerIdx].name, card: t.card })),
     winnerSeat: winSeat, winnerName: room.players[winSeat].name,
+    // Cut: the winner took the trick with a trump over a non trump lead.
+    cut: G.isCutTrick(room.trick, room.settings),
   };
+  // File the completed book for Renege Call Outs, with its secret record.
+  room.handTricks.push({ n: room.handTricks.length + 1, ledSuit, plays: room.trickRecords.slice() });
+  room.trickRecords = [];
   room.trick = [];
   room.leaderIdx = winSeat;
   room.currentTurn = null;
@@ -332,18 +395,43 @@ function completeTrick(room) {
   }, TRICK_PAUSE_MS);
   if (room.trickTimer.unref) room.trickTimer.unref();
 }
-function scoreHand(room) {
+// Scores the current hand from the hand start snapshot, with any
+// Renege Call Out book adjustments applied. Idempotent: a call out made
+// during the handEnd summary re-runs this and the whole hand (scores,
+// bags, rounds, Boston, 10 on the first hand, game over) is rejudged on
+// the final adjusted books. Order of operations, as documented: renege
+// adjustments land BEFORE bids are judged, before Boston, and before
+// the 10 on the first hand check, because all of them read the adjusted
+// team books produced here.
+function applyHandScore(room) {
+  const snap = room.scoreSnapshot || { scores: [0, 0], bags: [0, 0], roundsWon: [0, 0] };
   const selfBid = isSelfBidHand(room);
   const results = [];
+  const newScores = [0, 0], newBags = [0, 0];
   for (let team = 0; team < 2; team++) {
     const seats = [team, team + 2];
+    const adjTricks = G.adjustTeamTricks(seats.map(s => room.players[s].tricks), room.bookAdjust[team]);
     const r = selfBid
-      ? G.scoreSelfBidTeam(seats.map(s => room.players[s].tricks), room.bags[team])
-      : G.scoreTeam(seats.map(s => room.players[s].bid), seats.map(s => room.players[s].tricks), room.bags[team]);
-    room.scores[team] += r.total;
-    room.bags[team] = r.bagsAfter % 10;
-    results.push({ team, seats, ...r, scoreAfter: room.scores[team] });
+      ? G.scoreSelfBidTeam(adjTricks, snap.bags[team])
+      : G.scoreTeam(seats.map(s => room.players[s].bid), adjTricks, snap.bags[team]);
+    newScores[team] = snap.scores[team] + r.total;
+    newBags[team] = r.bagsAfter % 10;
+    results.push({ team, seats, ...r, scoreAfter: newScores[team] });
   }
+  room.scores = newScores;
+  room.bags = newBags;
+  const outcome = G.evaluateHandEnd({
+    handNumber: room.handNumber,
+    teamBooks: results.map(r => r.teamTricks),
+    totalBooks: G.handSizeFor(room.settings),
+    handTotals: results.map(r => r.total),
+    handSets: results.map(r => !!r.set),
+    scores: room.scores.slice(),
+    targetScore: room.settings.targetScore,
+    gameFormat: room.settings.gameFormat,
+    roundsWon: snap.roundsWon,
+  });
+  room.roundsWon = outcome.roundsWonAfter;
   room.lastHand = {
     handNumber: room.handNumber,
     selfBid,
@@ -351,19 +439,24 @@ function scoreHand(room) {
     tricks: room.players.map(p => p.tricks),
     results,
     scores: room.scores.slice(),
+    bostonTeam: outcome.bostonTeam,
+    tenOnFirstTeam: outcome.tenOnFirstTeam,
+    roundWinner: outcome.roundWinner,
+    roundsWon: room.roundsWon.slice(),
+    bookAdjust: room.bookAdjust.slice(),
   };
-  const target = room.settings.targetScore;
-  const [s0, s1] = room.scores;
-  let winner = null;
-  if ((s0 >= target || s1 >= target) && s0 !== s1) winner = s0 > s1 ? 0 : 1;
-  if (winner !== null) {
-    room.winnerTeam = winner;
+  if (outcome.winnerTeam !== null) {
+    room.winnerTeam = outcome.winnerTeam;
+    room.gameOverReason = outcome.gameOverReason;
     room.phase = 'gameOver';
   } else {
+    room.winnerTeam = null;
+    room.gameOverReason = null;
     room.phase = 'handEnd';
   }
   broadcast(room);
 }
+function scoreHand(room) { applyHandScore(room); }
 
 // ---------- messages ----------
 function handleMessage(room, player, msg) {
@@ -372,11 +465,74 @@ function handleMessage(room, player, msg) {
     case 'setSettings': {
       if (!isHost(room, player) || room.phase !== 'lobby') return fail(player, 'Only the host can change House Rules in the lobby.');
       const s = msg.settings || {};
-      if ([500, 250].includes(s.targetScore)) room.settings.targetScore = s.targetScore;
+      if ([250, 350, 500, 750].includes(s.targetScore)) room.settings.targetScore = s.targetScore;
+      if (['points', 'bestOf7'].includes(s.gameFormat)) room.settings.gameFormat = s.gameFormat;
       if (typeof s.jjdd === 'boolean') room.settings.jjdd = s.jjdd;
       if (typeof s.kitty === 'boolean') room.settings.kitty = s.kitty;
       if (typeof s.firstHandBidsItself === 'boolean') room.settings.firstHandBidsItself = s.firstHandBidsItself;
       if (typeof s.blindBids === 'boolean') room.settings.blindBids = s.blindBids;
+      if (typeof s.renegeCallOuts === 'boolean') room.settings.renegeCallOuts = s.renegeCallOuts;
+      broadcast(room);
+      break;
+    }
+    case 'chat': {
+      // No table talk: free text is closed while a hand is being bid or
+      // played. The server enforces it; the client only mirrors it.
+      if (!CHAT_OPEN_PHASES.includes(room.phase)) return fail(player, 'Chat is closed during play. No table talk.');
+      const now = Date.now();
+      if (now - player.lastChatAt < CHAT_MIN_INTERVAL_MS) return fail(player, 'Easy, one message at a time.');
+      const text = String(msg.text || '').trim().slice(0, 200);
+      if (!text) return fail(player, 'Say something first.');
+      player.lastChatAt = now;
+      room.chatLog.push({ kind: 'chat', name: player.name, seat, text, at: now });
+      if (room.chatLog.length > 100) room.chatLog = room.chatLog.slice(-100);
+      broadcast(room);
+      break;
+    }
+    case 'reaction': {
+      const emoji = String(msg.emoji || '');
+      if (!PRESET_REACTIONS.includes(emoji)) return fail(player, 'That reaction is not on the table. Pick one from the palette.');
+      const now = Date.now();
+      if (now - player.lastReactionAt < REACTION_MIN_INTERVAL_MS) return fail(player, 'Easy, one reaction at a time.');
+      player.lastReactionAt = now;
+      room.chatLog.push({ kind: 'reaction', name: player.name, seat, emoji, at: now });
+      if (room.chatLog.length > 100) room.chatLog = room.chatLog.slice(-100);
+      broadcastEvent(room, { type: 'reactionFx', seat, name: player.name, emoji });
+      broadcast(room);
+      break;
+    }
+    case 'callOut': {
+      if (!room.settings.renegeCallOuts) return fail(player, 'Renege Call Outs are not on at this table.');
+      if (room.phase !== 'playing' && room.phase !== 'handEnd') return fail(player, 'Call outs open once books are on the table, and close when the next hand is dealt.');
+      if (!room.handTricks.length) return fail(player, 'No completed books to call out yet.');
+      const myTeam = teamOf(seat);
+      if (room.accusations[myTeam]) return fail(player, 'Your team already called one out this hand. One per team per hand.');
+      const accusedSeat = msg.accusedSeat | 0;
+      if (!(accusedSeat >= 0 && accusedSeat < room.players.length) || accusedSeat === seat) return fail(player, 'Pick an opponent to accuse.');
+      if (teamOf(accusedSeat) === myTeam) return fail(player, 'You cannot call out your own partner.');
+      const trickRec = room.handTricks.find(t => t.n === (msg.trickN | 0));
+      if (!trickRec) return fail(player, 'That book is not on the table this hand.');
+      const playRec = trickRec.plays.find(p => p.seat === accusedSeat);
+      if (!playRec) return fail(player, 'That player has no card in that book.');
+      // Adjudication against the secret record for that exact book.
+      // Invalid accusations above never reach this point and do not use
+      // up the team's one call out; only an adjudicated one does.
+      const proven = playRec.renege === true;
+      const penalizedTeam = proven ? teamOf(accusedSeat) : myTeam;
+      room.bookAdjust[penalizedTeam] -= RENEGE_PENALTY_BOOKS;
+      room.accusations[myTeam] = { accuserSeat: seat, accusedSeat, trickN: trickRec.n, proven };
+      room.lastCallOut = {
+        accuserSeat: seat, accuserName: player.name,
+        accusedSeat, accusedName: room.players[accusedSeat].name,
+        trickN: trickRec.n, proven, penalizedTeam, penaltyBooks: RENEGE_PENALTY_BOOKS,
+        // Minimal proof: the already public cards of that book, plus the
+        // one led suit card the accused held at that past moment. No
+        // current hand or unplayed card is ever revealed.
+        heldCardLabel: proven ? playRec.heldCardLabel : null,
+        handNumber: room.handNumber,
+      };
+      broadcastEvent(room, { type: 'callOutResult', ...room.lastCallOut });
+      if (room.phase === 'handEnd') { applyHandScore(room); break; }
       broadcast(room);
       break;
     }
@@ -470,11 +626,24 @@ function handleMessage(room, player, msg) {
       if (room.currentTurn !== seat) return fail(player, 'Not your turn.');
       const card = player.hand.find(c => c.id === msg.cardId);
       if (!card) return fail(player, 'That card is not in your hand.');
-      const legal = G.legalCards(player.hand, room.trick, room.settings, room.spadesBroken);
-      if (!legal.some(c => c.id === card.id)) {
+      const legalIds = legalIdsFor(room, player);
+      if (!legalIds.includes(card.id)) {
         const led = room.trick.length ? G.effectiveSuit(room.trick[0].card, room.settings) : null;
         return fail(player, led ? 'You have to follow suit if you can.' : 'Spades are not broken yet. You cannot lead them.');
       }
+      // Secret renege record for this play: on a led trick, whether the
+      // player still held the led suit as the card left their hand, and
+      // one held card's label (named only if a call out is later proven;
+      // that moment has passed by then). Recorded on every play; it is
+      // only ever read when Renege Call Outs are on.
+      const record = { seat, card, renege: false, heldCardLabel: null };
+      if (room.trick.length > 0) {
+        const ledSuit = G.effectiveSuit(room.trick[0].card, room.settings);
+        const held = player.hand.filter(c => G.effectiveSuit(c, room.settings) === ledSuit);
+        record.heldCardLabel = held.length ? held[0].label : null;
+        record.renege = held.length > 0 && G.effectiveSuit(card, room.settings) !== ledSuit;
+      }
+      room.trickRecords.push(record);
       player.hand = player.hand.filter(c => c.id !== card.id);
       if (room.trick.length === 0 && G.isTrump(card, room.settings)) room.spadesBroken = true;
       room.trick.push({ playerIdx: seat, card });
@@ -495,6 +664,7 @@ function handleMessage(room, player, msg) {
       if (room.phase !== 'gameOver') return fail(player, 'The game is not over yet.');
       for (const p of room.players) { p.hand = []; p.bid = null; p.tricks = 0; p.blindDecision = 'none'; }
       room.teamBlind = [null, null]; room.blindEligible = [false, false];
+      room.roundsWon = [0, 0]; room.gameOverReason = null;
       room.winnerTeam = null; room.lastHand = null; room.phase = 'lobby';
       broadcast(room);
       break;
