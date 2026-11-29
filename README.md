@@ -264,7 +264,7 @@ and never touches server logic or a live game.
 - `?demo=ten` - the 10 ON THE FIRST HAND celebration overlay
 - `?demo=callout` - the Renege Call Out panel over sample books
 - `?demo=chat` - the chat drawer open with sample table talk
-- `?demo=aura` - the cast medallions showing the run the table aura tiers
+- `?demo=aura` - the table in team colors with the run the table aura tiers, including a medallion fully on fire
 
 ## The look: cast and polish
 
@@ -294,12 +294,26 @@ route in server.js): `char-host-final.webp`, `char-peaches-final.webp`,
 **Run the table auras.** A player's medallion charges up with the books
 they take in the current hand, per the animation style guide: 3 to 4
 books raise a soft translucent gold aura cloud; 5 or more books catch
-fire, a warm orange aura with a flicker ring. Winning a book pulses the
-winner's medallion during the trick pause, and when a team is set its
-medallions shake once as the hand result lands. The card that cuts a
-trick keeps a gold glowing outline after its pulse. Playable cards lift
-when it is your turn, and played cards arc into the table with a soft
-shadow.
+fire: layered counter rotating flame rings around the rim, rising
+ember specks, and a warm glow spilling onto the felt, all translucent
+so the face stays readable. Winning a book pulses the winner's
+medallion during the trick pause, and when a team is set its medallions
+shake once as the hand result lands. The card that cuts a trick keeps
+a gold glowing outline after its pulse. Playable cards lift when it is
+your turn, and played cards arc into the table with a soft shadow.
+
+**Seats and team colors.** The four seats sit around the table itself:
+you at the bottom edge, your partner directly across at the top, the
+opponents at the left and right edges, each seat's medallion, name
+plate, and bid and books line anchored to its edge, with the trick in
+the clear center and each card set down toward the seat that played
+it. Teams are color coded relative to the viewer: your team is GOLD
+(medallion rings, name plates, and the scoreboard panel labeled with
+both partners' names joined by a plus), the opponents are TEAL in the
+same three places. A faint gold glow runs down the vertical axis
+between you and your partner, a fainter teal one across between the
+opponents, and the partner's name plate carries a PARTNERS tag, so a
+first time viewer can name both partnerships at a glance.
 
 ## Bots
 
