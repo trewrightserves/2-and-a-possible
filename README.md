@@ -227,8 +227,8 @@ the table format.)
 
 ## Animations
 
-All animation is CSS and JS inside the single client file. No external
-assets, no CDN.
+All animation is CSS and JS inside the single client file. No CDN; the
+only image assets anywhere are the local cast portraits below.
 
 - **Cutting with spades** - the server flags every completed trick that
   was cut (the winner took it with a trump over a non trump lead). The
@@ -264,6 +264,42 @@ and never touches server logic or a live game.
 - `?demo=ten` - the 10 ON THE FIRST HAND celebration overlay
 - `?demo=callout` - the Renege Call Out panel over sample books
 - `?demo=chat` - the chat drawer open with sample table talk
+- `?demo=aura` - the cast medallions showing the run the table aura tiers
+
+## The look: cast and polish
+
+The table wears a deep felt with a light pool at the center, a dark wood
+rail around the play area, and a soft vignette, all CSS gradients. Card
+faces are unchanged (white face, rank and suit in the corner, one large
+suit symbol in the center). Face down cards wear a designed back: deep
+red with a gold border, a lattice pattern, and a gold spade emblem, in
+the family of the backs Cousin Peaches holds in her portrait. Empty
+seats at the table show a card back; during the blind window the local
+player's own unseen hand shows as 13 backs.
+
+**Cast medallions.** Every seat gets a circular portrait in a gold ring.
+The art lives in `public/characters/` (served by an exact name static
+route in server.js): `char-host-final.webp`, `char-peaches-final.webp`,
+`char-bertha-final.webp`, `char-junebug-final.webp`. Mapping:
+
+- The local player is always the Host portrait.
+- A bot named for a cast member (Auntie Bertha, Uncle June Bug, Cousin
+  Peaches) wears that face wherever it sits.
+- Any other bot takes the seat portrait: partner seat Cousin Peaches,
+  left opponent Auntie Bertha, right opponent Uncle June Bug.
+- Human players in non host seats get an initial letter medallion in
+  the same gold ring style. Names display as they always have;
+  portraits are visual identity only.
+
+**Run the table auras.** A player's medallion charges up with the books
+they take in the current hand, per the animation style guide: 3 to 4
+books raise a soft translucent gold aura cloud; 5 or more books catch
+fire, a warm orange aura with a flicker ring. Winning a book pulses the
+winner's medallion during the trick pause, and when a team is set its
+medallions shake once as the hand result lands. The card that cuts a
+trick keeps a gold glowing outline after its pulse. Playable cards lift
+when it is your turn, and played cards arc into the table with a soft
+shadow.
 
 ## Bots
 
@@ -289,6 +325,7 @@ server.js          Game server: HTTP + WebSocket, rooms, phases, scoring calls
 game.js            Pure logic: deck, trump ranking, tricks, legal plays, scoring
 bots.js            Bot bidding, card play, and kitty choices
 public/index.html  The entire phone client (no build step, no CDN)
+public/characters/ The four cast portraits (webp) for the seat medallions
 test/e2e-test.js   Unit checks plus scripted WebSocket games
 test/last-run.log  Latest test output (205 checks)
 ```

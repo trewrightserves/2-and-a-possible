@@ -689,6 +689,16 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // Cast portraits for the client medallions: exact file names only.
+  const CHAR_FILES = new Set(['char-host-final.webp', 'char-peaches-final.webp', 'char-bertha-final.webp', 'char-junebug-final.webp']);
+  if (url.pathname.startsWith('/characters/') && CHAR_FILES.has(url.pathname.slice('/characters/'.length))) {
+    fs.readFile(path.join(__dirname, 'public', url.pathname), (err, data) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=86400' });
+      res.end(data);
+    });
+    return;
+  }
   res.writeHead(404); res.end('not found');
 });
 
