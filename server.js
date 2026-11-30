@@ -45,7 +45,7 @@ function defaultSettings() {
     targetScore: 500,  // points target when gameFormat is 'points': 250 | 350 | 500 | 750
     gameFormat: 'points', // Game Format: 'points' (race to targetScore) or 'bestOf7' (first to 4 rounds won)
     jjdd: false,       // House Rule: Joker Joker Deuce Deuce
-    kitty: false,      // House Rule: play with the kitty
+    kitty: 'off',      // House Rule: the Kitty mode: 'off' | 'highbidder' | 'dealer' (legacy boolean true meant 'highbidder')
     firstHandBidsItself: false, // House Rule: no bidding on hand 1, the hand scores what it takes
     blindBids: false,  // House Rule: a team down 100 or more may call a blind team bid before seeing cards
     renegeCallOuts: false, // House Rule: off suit play is allowed and can be called out (see handTricks)
@@ -85,7 +85,7 @@ function makeRoom(host) {
     blindEligible: [false, false], teamBlind: [null, null],
     bidTurn: null, currentTurn: null, leaderIdx: null,
     trick: [], tricksWon: [0, 0, 0, 0], spadesBroken: false,
-    kitty: [], kittyCards: [], kittyWinnerIdx: null,
+    kitty: [], kittyCards: [], kittyWinnerIdx: null, kittyAfterBlind: false,
     lastHand: null, lastTrick: null, winnerTeam: null,
     trickTimer: null, createdAt: Date.now(), emptySince: null,
     chatLog: [],
@@ -235,8 +235,13 @@ function driveBots(room) {
     if (room.phase === 'kitty' && room.kittyWinnerIdx === seat) {
       scheduleBot(room, bot, `kitty:${room.handNumber}:${seat}`, () => {
         if (room.phase !== 'kitty' || room.kittyWinnerIdx !== seat) return;
-        const discards = BOTS.chooseKittyDiscards(bot.personality, bot.hand, room.settings, G.kittySizeFor(room.settings));
-        handleMessage(room, bot, { type: 'kittyDiscard', cardIds: discards });
+        if (G.kittyMode(room.settings) === 'dealer') {
+          const swaps = BOTS.chooseDealerKittySwap(bot.personality, bot.hand, room.kitty, room.settings);
+          handleMessage(room, bot, { type: 'kittySwap', cardIds: swaps });
+        } else {
+          const discards = BOTS.chooseKittyDiscards(bot.personality, bot.hand, room.settings, G.kittySizeFor(room.settings));
+          handleMessage(room, bot, { type: 'kittyDiscard', cardIds: discards });
+        }
       });
     }
     if (room.phase === 'playing' && room.currentTurn === seat) {
@@ -273,8 +278,10 @@ function startHand(room) {
   });
   room.teamBlind = [null, null];
   room.blindEligible = [false, false];
-  room.kitty = s.kitty ? deck.slice(4 * hs, 4 * hs + G.kittySizeFor(s)) : [];
+  const kMode = G.kittyMode(s);
+  room.kitty = kMode === 'off' ? [] : deck.slice(4 * hs, 4 * hs + G.kittySizeFor(s));
   room.kittyCards = room.kitty.slice();
+  room.kittyAfterBlind = false;
   room.bids = [null, null, null, null];
   room.tricksWon = [0, 0, 0, 0];
   room.trick = []; room.lastTrick = null;
@@ -289,10 +296,11 @@ function startHand(room) {
   room.currentTurn = null; room.leaderIdx = null;
   if (isSelfBidHand(room)) {
     // First Hand Bids Itself: no bidding round at all on hand 1. No Nil,
-    // no signature bid. With the Kitty on there is no high bidder, so the
-    // dealer does the kitty exchange on this hand.
+    // no signature bid. With a Kitty mode on there is no high bidder, so
+    // the dealer does the kitty exchange on this hand (the 4 card put
+    // back in High Bidder mode, the up to 2 card trade in Dealer's mode).
     room.bidTurn = null;
-    if (s.kitty) {
+    if (kMode === 'highbidder') {
       room.kittyWinnerIdx = room.dealerIdx;
       const dealer = room.players[room.dealerIdx];
       dealer.hand = dealer.hand.concat(room.kitty);
@@ -300,6 +308,7 @@ function startHand(room) {
       broadcast(room);
       return;
     }
+    if (kMode === 'dealer') { beginDealerKitty(room); return; }
     beginPlay(room);
     return;
   }
@@ -315,12 +324,40 @@ function startHand(room) {
       room.players.forEach((p, i) => { if (room.blindEligible[teamOf(i)]) p.blindDecision = 'pending'; });
       room.phase = 'blind';
       room.bidTurn = null;
+      // Dealer's Kitty waits for the blind window: the trade needs the
+      // dealer to see cards, and nobody sees cards before a blind call.
+      // checkBlindDone runs the trade when the window closes, unless the
+      // dealer's own team declared blind (then it is skipped).
+      room.kittyAfterBlind = kMode === 'dealer';
       broadcast(room);
       return;
     }
   }
+  if (kMode === 'dealer') { beginDealerKitty(room); return; }
   room.phase = 'bidding';
   room.bidTurn = (room.dealerIdx + 1) % 4;
+  broadcast(room);
+}
+// Dealer's Kitty: the dealer works the 2 card kitty before bidding.
+// The kitty cards stay out of the dealer's hand; he alone sees them in
+// his state (kittyCards) and trades hand cards for them with kittySwap.
+function beginDealerKitty(room) {
+  room.kittyWinnerIdx = room.dealerIdx;
+  room.phase = 'kitty';
+  broadcast(room);
+}
+// After the dealer trade: a First Hand Bids Itself hand goes straight
+// to play, a hand whose bids are all in already (a blind window ran
+// first and both sides are covered) also goes straight to play, and
+// anything else opens bidding with the first player still owing a bid.
+function proceedAfterDealerKitty(room) {
+  room.kittyCards = [];
+  if (isSelfBidHand(room)) { beginPlay(room); return; }
+  if (room.players.every(p => p.bid)) { beginPlay(room); return; }
+  room.phase = 'bidding';
+  let next = (room.dealerIdx + 1) % 4;
+  while (room.players[next].bid) next = (next + 1) % 4;
+  room.bidTurn = next;
   broadcast(room);
 }
 // The blind window closes when every player who owed a call has made one
@@ -329,6 +366,13 @@ function startHand(room) {
 function checkBlindDone(room) {
   if (room.phase !== 'blind') return false;
   if (room.players.some(p => p.blindDecision === 'pending')) return false;
+  if (room.kittyAfterBlind) {
+    room.kittyAfterBlind = false;
+    // The dealer trade runs now, before bidding, unless the dealer's
+    // own team declared a blind bid: then the dealer must not see the
+    // kitty, the trade is skipped, and the kitty stays buried unseen.
+    if (!room.teamBlind[teamOf(room.dealerIdx)]) { beginDealerKitty(room); return true; }
+  }
   if (room.players.every(p => p.bid)) { finishBidding(room); return true; }
   room.phase = 'bidding';
   let next = (room.dealerIdx + 1) % 4;
@@ -339,7 +383,8 @@ function checkBlindDone(room) {
 }
 function finishBidding(room) {
   // Highest individual bidder takes the kitty. Ties go to the earliest bidder.
-  if (room.settings.kitty) {
+  // (Dealer's Kitty never reaches this branch: its trade ran before bidding.)
+  if (G.kittyMode(room.settings) === 'highbidder') {
     let bestSeat = 0, bestVal = -1, bestOrder = 99;
     room.players.forEach((p, i) => {
       const v = G.bidValue(p.bid);
@@ -468,7 +513,8 @@ function handleMessage(room, player, msg) {
       if ([250, 350, 500, 750].includes(s.targetScore)) room.settings.targetScore = s.targetScore;
       if (['points', 'bestOf7'].includes(s.gameFormat)) room.settings.gameFormat = s.gameFormat;
       if (typeof s.jjdd === 'boolean') room.settings.jjdd = s.jjdd;
-      if (typeof s.kitty === 'boolean') room.settings.kitty = s.kitty;
+      if (['off', 'highbidder', 'dealer'].includes(s.kitty)) room.settings.kitty = s.kitty;
+      else if (typeof s.kitty === 'boolean') room.settings.kitty = s.kitty ? 'highbidder' : 'off';
       if (typeof s.firstHandBidsItself === 'boolean') room.settings.firstHandBidsItself = s.firstHandBidsItself;
       if (typeof s.blindBids === 'boolean') room.settings.blindBids = s.blindBids;
       if (typeof s.renegeCallOuts === 'boolean') room.settings.renegeCallOuts = s.renegeCallOuts;
@@ -610,6 +656,7 @@ function handleMessage(room, player, msg) {
     }
     case 'kittyDiscard': {
       if (room.phase !== 'kitty') return fail(player, 'No kitty exchange right now.');
+      if (G.kittyMode(room.settings) === 'dealer') return fail(player, 'This table runs the dealer kitty trade. There is no 4 card put back here.');
       if (room.kittyWinnerIdx !== seat) return fail(player, 'The kitty is not yours to work on this hand.');
       const need = G.kittySizeFor(room.settings);
       const ids = Array.isArray(msg.cardIds) ? msg.cardIds : [];
@@ -619,6 +666,23 @@ function handleMessage(room, player, msg) {
       player.hand = player.hand.filter(c => !ids.includes(c.id));
       room.kitty = [];
       beginPlay(room);
+      break;
+    }
+    case 'kittySwap': {
+      // Dealer's Kitty trade: before bidding, the dealer may swap 0, 1,
+      // or 2 cards from his hand for kitty cards. The cards he gives up
+      // become the buried kitty, face down and out of the hand.
+      if (room.phase !== 'kitty') return fail(player, 'No kitty exchange right now.');
+      if (G.kittyMode(room.settings) !== 'dealer') return fail(player, 'Only a Dealer\u2019s Kitty table trades cards with the kitty.');
+      if (room.kittyWinnerIdx !== seat || seat !== room.dealerIdx) return fail(player, 'The dealer works this kitty.');
+      const ids = Array.isArray(msg.cardIds) ? msg.cardIds : [];
+      if (ids.length > room.kitty.length || new Set(ids).size !== ids.length) return fail(player, `Trade 0, 1, or ${room.kitty.length} cards from your hand.`);
+      const picked = ids.map(id => player.hand.find(c => c.id === id));
+      if (picked.some(c => !c)) return fail(player, 'One of those cards is not in your hand.');
+      const taken = room.kitty.slice(0, ids.length);
+      room.kitty = picked.concat(room.kitty.slice(ids.length));
+      player.hand = player.hand.filter(c => !ids.includes(c.id)).concat(taken);
+      proceedAfterDealerKitty(room);
       break;
     }
     case 'playCard': {

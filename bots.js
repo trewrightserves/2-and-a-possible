@@ -121,4 +121,21 @@ function chooseKittyDiscards(personalityKey, hand, settings, count) {
   return sorted.slice(0, count).map(c => c.id);
 }
 
-module.exports = { PERSONALITIES, PERSONALITY_ORDER, BOT_NAMES, estimateTricks, chooseBid, chooseBlind, chooseCard, chooseKittyDiscards };
+// Dealer's Kitty trade: the bot dealer looks at the kitty cards and
+// trades out a hand card only when a kitty card is stronger than the
+// weakest card it would give up. Weakest cards are considered cheapest
+// first (plain low cards before any trump, since trump costs 100 plus),
+// strongest kitty cards are claimed first. Returns 0, 1, or 2 hand card
+// ids to trade away.
+function chooseDealerKittySwap(personalityKey, hand, kitty, settings) {
+  const trade = [];
+  const pool = hand.slice().sort((a, b) => cardCost(a, settings) - cardCost(b, settings));
+  const offers = (kitty || []).slice().sort((a, b) => cardCost(b, settings) - cardCost(a, settings));
+  for (const kc of offers) {
+    if (!pool.length) break;
+    if (cardCost(kc, settings) > cardCost(pool[0], settings)) { trade.push(pool[0].id); pool.shift(); }
+  }
+  return trade;
+}
+
+module.exports = { PERSONALITIES, PERSONALITY_ORDER, BOT_NAMES, estimateTricks, chooseBid, chooseBlind, chooseCard, chooseKittyDiscards, chooseDealerKittySwap };

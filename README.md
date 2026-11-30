@@ -34,18 +34,23 @@ Optional environment variables:
 
 1. **Lobby** - host creates the room, everyone joins by code, host sets the
    House Rules below and starts. Bots fill any seats still empty.
-2. **Deal** - 13 cards each (12 each plus a kitty when the Kitty rule is on).
-   Dealer rotates every hand.
+2. **Deal** - 13 cards each. With the Kitty set to High Bidder, 12 cards
+   each plus a 4 card kitty. With the Kitty set to Dealer's, 13 cards
+   each from the full 54 card deck and the 2 leftover cards are the
+   kitty. Dealer rotates every hand.
 3. **Bidding** - each player bids once, starting left of the dealer: a
    number from 1 up to the cards in hand, Nil, or the signature bid. The
    team bid is the two partners' bids added together. Exception: with the
    First Hand Bids Itself rule on, hand 1 has no bidding round at all.
    With Blind Bids on, a blind window comes before bidding on any hand
    where a team trails by 100 or more: see House Rule 4.
-4. **Kitty exchange** (Kitty rule only) - the highest individual bidder
-   picks up the kitty, then puts 4 cards back. Ties go to the earliest
-   bidder. Exception: with First Hand Bids Itself also on, hand 1 has no
-   high bidder, so the dealer does the exchange on that hand.
+4. **Kitty exchange** (Kitty modes only) - in High Bidder mode, the
+   highest individual bidder picks up the kitty after bidding, then puts
+   4 cards back; ties go to the earliest bidder. In Dealer's mode, the
+   dealer works the kitty before bidding: he alone sees the 2 kitty
+   cards and may trade 0, 1, or 2 cards from his hand for them.
+   Exception: with First Hand Bids Itself also on, hand 1 has no high
+   bidder, so the dealer does the exchange on that hand in either mode.
 5. **Play** - the player left of the dealer leads the first trick. Follow
    suit if you can. Spades are trump and cannot be led until broken, unless
    a hand is all spades. Trick winner leads the next trick.
@@ -96,7 +101,7 @@ format picker in the lobby:
 ## Boston
 
 A team that takes **every book in a hand** (13 of 13, or 12 of 12 with
-the Kitty on) runs a Boston. The server flags it on the hand result
+the High Bidder Kitty; a Dealer's Kitty hand has 13 books) runs a Boston. The server flags it on the hand result
 (`bostonTeam`) and the client celebrates it with a full table overlay.
 A Boston changes no scoring by itself; the hand scores exactly as bid
 and played. (On hand 1, a Boston also triggers the 10 on the first hand
@@ -109,7 +114,8 @@ team immediately wins the whole game, in every format, whatever the
 score or the rounds say. The server ends the game at hand 1 scoring
 with the game over reason `tenOnFirst`, and the client shows the
 special 10 ON THE FIRST HAND celebration over the final standings. With
-the Kitty on, a hand has 12 books and 10 or more still triggers it. The
+the High Bidder Kitty on, a hand has 12 books and 10 or more still
+triggers it; a Dealer's Kitty hand has 13 books. The
 rule applies on First Hand Bids Itself hands too (that hand has books,
 just no bids).
 
@@ -135,12 +141,32 @@ number. Exact scoring, as implemented:
    Spades on down. Both jokers are added and the 2 of Hearts and the 2 of
    Clubs are removed, so the deck stays at 52 cards. Both deuces count as
    spades for following suit: the 2 of Diamonds must follow a spade lead,
-   and it does not count as a diamond when diamonds are led.
-2. **The Kitty** - each player is dealt 12 cards and 4 cards go face down
-   as the kitty. After bidding, the highest individual bidder picks up the
-   kitty (ties go to the earliest bidder), looks at all 16 cards, and puts
-   any 4 back face down. The discards are out of the hand and score
-   nothing. The hand plays 12 tricks.
+   and it does not count as a diamond when diamonds are led. Stacked with
+   the Dealer's Kitty below, the deck is the full 54 instead: the red
+   deuces stay in as regular hearts and clubs (see the Kitty rule).
+2. **The Kitty (a three way setting: Off, High Bidder, or Dealer's)** -
+   the Kitty is one setting with two play styles, and either style
+   stacks with every other House Rule.
+   - **High Bidder** - each player is dealt 12 cards and 4 cards go face
+     down as the kitty. After bidding, the highest individual bidder
+     picks up the kitty (ties go to the earliest bidder), looks at all
+     16 cards, and puts any 4 back face down. The discards are out of
+     the hand and score nothing. The hand plays 12 tricks. (This is the
+     original kitty; a legacy boolean `true` for the setting reads as
+     High Bidder.)
+   - **Dealer's** - the deck is the full 54 cards: the standard 52 plus
+     the Big Joker and the Little Joker, and the jokers are the two
+     highest spades. Each player is dealt 13 cards and the 2 leftover
+     cards are the kitty, face down. Before bidding, the dealer alone
+     may look at the 2 kitty cards and swap 0, 1, or 2 cards from his
+     hand for kitty cards; the cards he gives up become the buried
+     kitty and are out of the hand. Then bidding proceeds normally and
+     the hand plays 13 tricks. Without JJDD, all deuces are plain cards
+     in their own suits. With JJDD stacked, the 2 of Spades and the 2 of
+     Diamonds also count as spades under the usual JJDD ranking, and the
+     2 of Hearts and 2 of Clubs STAY IN the deck as regular hearts and
+     clubs: the red deuce removal only applies when JJDD is on and the
+     Kitty is not set to Dealer's.
 3. **First Hand Bids Itself** - hand 1 has no bidding round at all: no
    number bids, no Nil, and no signature bid. The hand plays out and each
    team's bid for that hand is set after the fact to the number of books
@@ -149,9 +175,10 @@ number. Exact scoring, as implemented:
    equals the books), no sandbags are earned on hand 1 so the team's
    cumulative sandbag count does not move and no sandbag penalty can land
    on that hand, and there are no Nil or Possible adjustments. From hand 2
-   onward bidding is completely normal. If the Kitty is also on, hand 1
-   has no highest bidder, so the dealer picks up the kitty and puts any 4
-   back on that hand; hands 2 and later use the high bidder as usual. The
+   onward bidding is completely normal. If a Kitty mode is also on, hand 1
+   has no highest bidder, so the dealer works the kitty on that hand (the
+   4 card put back in High Bidder mode, the up to 2 card trade in
+   Dealer's mode); hands 2 and later use the mode as usual. The
    target score is unchanged.
 4. **Blind Bids** - **a blind bid is a team bid.** At the start of a hand,
    if a team trails the other team by 100 points or more (score difference
@@ -174,11 +201,17 @@ number. Exact scoring, as implemented:
    set penalty is the normal rate, minus 10 points per book of the team
    bid; the set penalty is not doubled. There is no Blind Nil in this
    implementation. Blind bids cannot be called on a First Hand Bids
-   Itself hand, because that hand has no bidding at all. With the Kitty
-   on, the blind declarer is their team's bidder of record: the blind
-   value counts in the high bid comparison, and if the declarer is the
-   highest bidder at the table they do the kitty exchange, seeing the
-   kitty when they pick it up.
+   Itself hand, because that hand has no bidding at all. With the High
+   Bidder Kitty on, the blind declarer is their team's bidder of record:
+   the blind value counts in the high bid comparison, and if the
+   declarer is the highest bidder at the table they do the kitty
+   exchange, seeing the kitty when they pick it up. With the Dealer's
+   Kitty on, the dealer trade normally runs before bidding, but it
+   cannot run before a blind call (the dealer must not see cards yet),
+   so it waits for the blind window to close. **If the dealer's own
+   team declares a blind bid, the trade is skipped that hand: the kitty
+   stays buried and unseen.** If only the opposing team declares blind,
+   the trade proceeds normally once the window closes.
 5. **Renege Call Outs** - with this rule on, the table plays like a real
    one: a player MAY play off suit while still holding the led suit. The
    server allows it and secretly records, for every completed book, each
@@ -319,8 +352,10 @@ first time viewer can name both partnerships at a glance.
 
 The host can seat bots from the lobby, and starting a game auto fills any
 remaining seats. Bots bid from their own hand strength, play legal cards
-only, work the kitty by shedding their lowest plain cards, and never see
-another player's hand. Under First Hand Bids Itself, bots simply do not
+only, work the High Bidder kitty by shedding their lowest plain cards,
+and never see another player's hand. A bot dealing under the Dealer's
+Kitty trades a hand card only when a kitty card is stronger than the
+weakest card it would give up, so it trades 0, 1, or 2 cards. Under First Hand Bids Itself, bots simply do not
 bid on hand 1 (nobody does) and play the hand normally; a bot dealing
 hand 1 with the Kitty on works the kitty like any dealer. Under Blind
 Bids, a bot on an eligible trailing team follows one fixed rule: it
@@ -341,7 +376,7 @@ bots.js            Bot bidding, card play, and kitty choices
 public/index.html  The entire phone client (no build step, no CDN)
 public/characters/ The four cast portraits (webp) for the seat medallions
 test/e2e-test.js   Unit checks plus scripted WebSocket games
-test/last-run.log  Latest test output (205 checks)
+test/last-run.log  Latest test output (256 checks)
 ```
 
 ## Test
@@ -387,8 +422,18 @@ no secret data, a partner accusation refused, a true accusation on the
 right book proven with 3 books off the reneging team, a second call by
 the same team refused, a false accusation costing the accusing team 3
 books, hand totals recomputed independently with the adjustments, and
-a call out at the hand summary re-scoring the hand. Latest verified
-result: **205 passed, 0 failed**, in two consecutive runs.
+a call out at the hand summary re-scoring the hand. Dealer's Kitty
+coverage: the mode mapping (legacy boolean true reads as High Bidder),
+the 54 card deck composition with and without JJDD stacked (red deuces
+in as plain hearts and clubs in the stacked deck, trump deuces still
+spades), the bot dealer trade rules, scripted dealer trades of 0, 1,
+and 2 cards with only the dealer able to see the kitty, a full JJDD
+plus Dealer's bot game played to a winner at 250 with all 54 cards
+circulating, and the Blind Bids interaction: a blind hand where the
+dealer's own team declared (the trade is skipped, the dealer never
+sees the kitty) and a blind hand where only the opposing team declared
+(the trade runs and the traded card lands). Latest verified
+result: **256 passed, 0 failed**, in two consecutive runs.
 
 ## Deploy notes (not deployed)
 

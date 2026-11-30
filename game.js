@@ -19,14 +19,31 @@ function makeCard(suit, rank, extra) {
   return card;
 }
 
+// The Kitty setting is a mode: 'off', 'highbidder', or 'dealer'. A
+// legacy boolean true maps to 'highbidder' (the original kitty) and
+// false maps to 'off', so saved settings and older clients keep working.
+function kittyMode(settings) {
+  const k = settings && settings.kitty;
+  if (k === 'dealer' || k === 'highbidder' || k === 'off') return k;
+  return k === true ? 'highbidder' : 'off';
+}
+
 // Builds the deck for the active House Rules.
 // Standard: 52 cards.
 // Joker Joker Deuce Deuce: add Big Joker and Little Joker, remove the
 // 2 of Hearts and the 2 of Clubs, still 52 cards. The 2 of Spades and
 // the 2 of Diamonds stay in and play as top spades (see trumpPower).
+// Dealer's Kitty: the full 54 card deck (52 standard plus both jokers),
+// nothing removed. Stacked with JJDD the red deuces stay in the deck as
+// regular hearts and clubs; JJDD changes only the trump ranking there.
 function buildDeck(settings) {
   const deck = [];
   for (const suit of SUITS) for (let rank = 2; rank <= 14; rank++) deck.push(makeCard(suit, rank));
+  if (kittyMode(settings) === 'dealer') {
+    deck.push(makeCard('J', 0, { joker: 'BIG' }));
+    deck.push(makeCard('J', 0, { joker: 'LITTLE' }));
+    return deck;
+  }
   if (settings && settings.jjdd) {
     const filtered = deck.filter(c => !(c.rank === 2 && (c.suit === 'H' || c.suit === 'C')));
     filtered.push(makeCard('J', 0, { joker: 'BIG' }));
@@ -36,8 +53,11 @@ function buildDeck(settings) {
   return deck;
 }
 
-function handSizeFor(settings) { return settings && settings.kitty ? 12 : 13; }
-function kittySizeFor(settings) { return settings && settings.kitty ? 4 : 0; }
+function handSizeFor(settings) { return kittyMode(settings) === 'highbidder' ? 12 : 13; }
+function kittySizeFor(settings) {
+  const m = kittyMode(settings);
+  return m === 'highbidder' ? 4 : m === 'dealer' ? 2 : 0;
+}
 
 // The suit a card counts as for following suit and for trump purposes.
 // Jokers always count as spades. Under JJDD, both deuces count as spades,
@@ -326,7 +346,7 @@ function sortHand(hand, settings) {
 }
 
 module.exports = {
-  SUITS, SUIT_LABEL, buildDeck, handSizeFor, kittySizeFor,
+  SUITS, SUIT_LABEL, buildDeck, kittyMode, handSizeFor, kittySizeFor,
   effectiveSuit, isTrump, trumpPower, trickWinner, isCutTrick, evaluateHandEnd, legalCards,
   bidValue, parseBid, bidLabel, scoreTeam, scoreSelfBidTeam, adjustTeamTricks, sortHand, rankLabel,
 };

@@ -47,6 +47,22 @@ function unitTests() {
   check('kitty hand size is 12 and kitty is 4', G.handSizeFor({ kitty: true }) === 12 && G.kittySizeFor({ kitty: true }) === 4);
   check('standard hand size is 13 and no kitty', G.handSizeFor({}) === 13 && G.kittySizeFor({}) === 0);
 
+  console.log('\nUNIT - kitty modes and the Dealer\u2019s Kitty deck');
+  check('kitty mode reads the three modes and maps legacy booleans', G.kittyMode({}) === 'off' && G.kittyMode({ kitty: false }) === 'off' && G.kittyMode({ kitty: true }) === 'highbidder' && G.kittyMode({ kitty: 'highbidder' }) === 'highbidder' && G.kittyMode({ kitty: 'dealer' }) === 'dealer' && G.kittyMode({ kitty: 'bogus' }) === 'off');
+  check('dealer kitty hand size is 13 and kitty is 2', G.handSizeFor({ kitty: 'dealer' }) === 13 && G.kittySizeFor({ kitty: 'dealer' }) === 2);
+  check('high bidder kitty hand size is 12 and kitty is 4 by name too', G.handSizeFor({ kitty: 'highbidder' }) === 12 && G.kittySizeFor({ kitty: 'highbidder' }) === 4);
+  const dk = G.buildDeck({ kitty: 'dealer' });
+  check('dealer deck is the full 54 cards with unique ids', dk.length === 54 && new Set(dk.map(c => c.id)).size === 54, dk.length);
+  check('dealer deck has both jokers and keeps the red deuces in', dk.some(c => c.joker === 'BIG') && dk.some(c => c.joker === 'LITTLE') && dk.some(c => c.id === 'H2') && dk.some(c => c.id === 'C2'));
+  const dset = { kitty: 'dealer' };
+  check('dealer deck without JJDD: jokers are the two highest spades', G.effectiveSuit(C('J', 0, 'BIG'), dset) === 'S' && G.trumpPower(C('J', 0, 'BIG'), dset) > G.trumpPower(C('J', 0, 'LITTLE'), dset) && G.trumpPower(C('J', 0, 'LITTLE'), dset) > G.trumpPower(C('S', 14), dset));
+  check('dealer deck without JJDD: every deuce is a plain card in its own suit', G.effectiveSuit(C('D', 2), dset) === 'D' && G.effectiveSuit(C('H', 2), dset) === 'H' && G.effectiveSuit(C('C', 2), dset) === 'C' && G.effectiveSuit(C('S', 2), dset) === 'S');
+  const dkj = G.buildDeck({ kitty: 'dealer', jjdd: true });
+  check('dealer deck stacked with JJDD is still the full 54, red deuces in', dkj.length === 54 && new Set(dkj.map(c => c.id)).size === 54 && dkj.some(c => c.id === 'H2') && dkj.some(c => c.id === 'C2'), dkj.length);
+  const dkjs = { kitty: 'dealer', jjdd: true };
+  check('dealer deck stacked with JJDD: trump deuces count as spades, red deuces do not', G.effectiveSuit(C('S', 2), dkjs) === 'S' && G.effectiveSuit(C('D', 2), dkjs) === 'S' && G.effectiveSuit(C('H', 2), dkjs) === 'H' && G.effectiveSuit(C('C', 2), dkjs) === 'C');
+  check('dealer deck stacked with JJDD: the JJDD trump order holds at the top', G.trumpPower(C('J', 0, 'BIG'), dkjs) > G.trumpPower(C('J', 0, 'LITTLE'), dkjs) && G.trumpPower(C('J', 0, 'LITTLE'), dkjs) > G.trumpPower(C('S', 2), dkjs) && G.trumpPower(C('S', 2), dkjs) > G.trumpPower(C('D', 2), dkjs) && G.trumpPower(C('D', 2), dkjs) > G.trumpPower(C('S', 14), dkjs));
+
   console.log('\nUNIT - JJDD trump ranking');
   const s = { jjdd: true };
   check('Big Joker over Little Joker', G.trumpPower(C('J', 0, 'BIG'), s) > G.trumpPower(C('J', 0, 'LITTLE'), s));
@@ -190,6 +206,13 @@ function unitTests() {
   check('bot bid is a valid bid object', !!G.parseBid(bid.kind === 'num' ? { bidKind: 'num', bidValue: bid.value } : { bidKind: bid.kind }), bid);
   const pick = BOTS.chooseCard('steady', [C('H', 5), C('S', 3), C('H', 12)], plays(C('H', 9)), {}, false, 1, () => 0.5);
   check('bot follows suit when it can', pick === 'H5' || pick === 'H12', pick);
+
+  console.log('\nUNIT - bot Dealer\u2019s Kitty trades');
+  const dkHand = [C('H', 3), C('C', 4), C('D', 5), C('H', 9), C('S', 8), C('S', 14), C('D', 12), C('C', 11), C('H', 13), C('D', 14), C('C', 6), C('S', 5), C('H', 7)];
+  check('bot dealer trades its weakest card for a joker in the kitty, and nothing for a 2', JSON.stringify(BOTS.chooseDealerKittySwap('steady', dkHand, [C('J', 0, 'BIG'), C('H', 2)], dset)) === '["H3"]', BOTS.chooseDealerKittySwap('steady', dkHand, [C('J', 0, 'BIG'), C('H', 2)], dset));
+  check('bot dealer keeps its hand when the kitty offers nothing stronger', BOTS.chooseDealerKittySwap('steady', dkHand, [C('H', 2), C('C', 2)], dset).length === 0, BOTS.chooseDealerKittySwap('steady', dkHand, [C('H', 2), C('C', 2)], dset));
+  check('bot dealer trades two when both kitty cards beat its two weakest', JSON.stringify(BOTS.chooseDealerKittySwap('steady', dkHand, [C('S', 13), C('D', 13)], dset)) === '["H3","C4"]', BOTS.chooseDealerKittySwap('steady', dkHand, [C('S', 13), C('D', 13)], dset));
+  check('bot dealer never trades away a trump for a plain card', BOTS.chooseDealerKittySwap('steady', [C('S', 3), C('H', 14), C('D', 14), C('C', 14), C('H', 13), C('D', 13), C('C', 13), C('H', 12), C('D', 12), C('C', 12), C('H', 11), C('D', 11), C('C', 11)], [C('H', 10), C('D', 10)], dset).length === 0);
 }
 
 class Client {
@@ -259,7 +282,8 @@ function autoplay(client, plan) {
       }
       if (s.phase === 'kitty' && s.kittyWinnerIdx === s.you.seat && acted.kitty !== s.handNumber) {
         acted.kitty = s.handNumber;
-        client.send({ type: 'kittyDiscard', cardIds: s.you.hand.slice(0, 4).map(c => c.id) });
+        if (s.settings.kitty === 'dealer') client.send({ type: 'kittySwap', cardIds: plan.kittySwap ? plan.kittySwap(s) : [] });
+        else client.send({ type: 'kittyDiscard', cardIds: s.you.hand.slice(0, 4).map(c => c.id) });
       }
       if (s.phase === 'playing' && s.currentTurn === s.you.seat && s.you.legal.length) {
         client.send({ type: 'playCard', cardId: plan.card ? plan.card(s) : s.you.legal[0] });
@@ -366,6 +390,8 @@ async function main() {
   check('home page carries the celebration overlays and the demo preview hooks', homeHtml.includes('id="celebration"') && homeHtml.includes('id="callout"') && homeHtml.includes("get('demo')") && homeHtml.includes('CUT!'), homeHtml.length);
   check('home page carries the chat drawer, pill, and reaction palette', homeHtml.includes('id="chat-drawer"') && homeHtml.includes('id="chat-pill"') && homeHtml.includes('id="reaction-row"') && homeHtml.includes('No table talk'), homeHtml.length);
   check('home page carries the Renege Call Outs toggle and panel', homeHtml.includes('id="rule-renege"') && homeHtml.includes('id="callout-panel"') && homeHtml.includes('id="btn-callout"'), homeHtml.length);
+  check('home page carries the three way Kitty selector (Off, High Bidder, Dealer\u2019s)', homeHtml.includes('id="rule-kitty"') && homeHtml.includes('value="off"') && homeHtml.includes('value="highbidder"') && homeHtml.includes('value="dealer"') && homeHtml.includes("Kitty: Dealer's (2 cards)") && homeHtml.includes("Kitty: High Bidder (4 cards)"), homeHtml.length);
+  check('How to Play describes both kitty modes and the blind skip rule', homeHtml.includes("Dealer's:</b>") && homeHtml.includes('the trade is skipped that hand') && homeHtml.includes('full 54'), homeHtml.length);
 
   try {
     // ============ GAME A: 4 humans, Nil and Possible, one full hand ============
@@ -428,8 +454,8 @@ async function main() {
     H.send({ type: 'create', name: 'Host' });
     const joinedH = await H.waitMsg(m => m.type === 'joined', 'host B joined');
     H.send({ type: 'setSettings', settings: { jjdd: true, kitty: true, targetScore: 250 } });
-    await H.waitFor(s => s.settings.jjdd === true && s.settings.kitty === true && s.settings.targetScore === 250, 'house rules set');
-    check('host can activate JJDD, Kitty, and the 250 points target', H.state.settings.jjdd && H.state.settings.kitty && H.state.settings.targetScore === 250, H.state.settings);
+    await H.waitFor(s => s.settings.jjdd === true && s.settings.kitty === 'highbidder' && s.settings.targetScore === 250, 'house rules set');
+    check('host can activate JJDD, Kitty, and the 250 points target (legacy boolean true maps to High Bidder mode)', H.state.settings.jjdd && H.state.settings.kitty === 'highbidder' && H.state.settings.targetScore === 250, H.state.settings);
     H.send({ type: 'addBot' });
     await H.waitFor(s => s.players.length === 2 && s.players.some(p => p.isBot), 'one bot seated');
     check('host can seat a bot in the lobby', H.state.players.filter(p => p.isBot).length === 1);
@@ -564,8 +590,8 @@ async function main() {
     K1.send({ type: 'create', name: 'Kit' });
     await K1.waitMsg(m => m.type === 'joined', 'host F joined');
     K1.send({ type: 'setSettings', settings: { firstHandBidsItself: true, kitty: true } });
-    await K1.waitFor(s => s.settings.firstHandBidsItself === true && s.settings.kitty === true, 'game F rules set');
-    check('host can activate First Hand Bids Itself together with the Kitty', K1.state.settings.firstHandBidsItself && K1.state.settings.kitty, K1.state.settings);
+    await K1.waitFor(s => s.settings.firstHandBidsItself === true && s.settings.kitty === 'highbidder', 'game F rules set');
+    check('host can activate First Hand Bids Itself together with the Kitty', K1.state.settings.firstHandBidsItself && K1.state.settings.kitty === 'highbidder', K1.state.settings);
 
     const seenF = { kittySeat: null, dealerSeat: null, dealerHand: null, selfBidKitty: null, hand1Result: null, hand2Bidding: false, hand1Bidding: false };
     const tenRestartF = makeTenRestarter(K1);
@@ -949,6 +975,167 @@ async function main() {
     check('the re-scored totals differ from the first scoring where the penalty bites', rawMine >= 3 ? lhK3.results[myTeam].total !== lhBefore.results[myTeam].total || lhK3.results[myTeam].teamTricks !== lhBefore.results[myTeam].teamTricks : true, { before: lhBefore.results[myTeam].total, after: lhK3.results[myTeam].total });
     check('the board scores match the re-scored hand', JSON.stringify(K3H.state.scores) === JSON.stringify(lhK3.scores), K3H.state.scores);
     K3H.close();
+
+    // ============ GAME L: Dealer's Kitty trades of 0, 1, and 2 cards ============
+    console.log('\nGAME L - Dealer\u2019s Kitty: the dealer trades 0, 1, and 2 cards before bidding');
+    async function dealerSwapGame(n) {
+      const host = new Client('DHost' + n), guest = new Client('DGuest' + n);
+      await host.connect(); await guest.connect();
+      host.send({ type: 'create', name: host.name });
+      const joinedL = await host.waitMsg(m => m.type === 'joined', 'host L' + n + ' joined');
+      guest.send({ type: 'join', code: joinedL.code, name: guest.name });
+      await guest.waitMsg(m => m.type === 'joined', 'guest L' + n + ' joined');
+      host.send({ type: 'setSettings', settings: { kitty: 'dealer' } });
+      await host.waitFor(s => s.settings.kitty === 'dealer', 'dealer kitty mode set, game L' + n);
+      if (n === 0) check('the host can set the Kitty mode to Dealer\u2019s', host.state.settings.kitty === 'dealer', host.state.settings);
+      host.send({ type: 'startGame' });
+      await host.waitFor(s => s.phase === 'kitty' && s.handNumber === 1, 'dealer kitty phase opens hand 1, game L' + n);
+      await guest.waitFor(s => s.phase === 'kitty' && s.handNumber === 1, 'guest sees the kitty phase, game L' + n);
+      const ks = host.state;
+      check(`L${n}: hand 1 opens with the dealer kitty phase before any bidding`, ks.kittyWinnerIdx === ks.dealerIdx && ks.dealerIdx === 0 && ks.players.every(p => p.bid === null), { winner: ks.kittyWinnerIdx, dealer: ks.dealerIdx });
+      check(`L${n}: everyone holds 13 cards and the kitty counts 2`, ks.players.every(p => p.cardCount === 13) && ks.kittyCount === 2 && host.state.you.hand.length === 13, { counts: ks.players.map(p => p.cardCount), kittyCount: ks.kittyCount });
+      check(`L${n}: only the dealer can see the 2 kitty cards`, host.state.you.kittyCards.length === 2 && guest.state.you.kittyCards.length === 0, { host: host.state.you.kittyCards.length, guest: guest.state.you.kittyCards.length });
+      guest.send({ type: 'kittySwap', cardIds: [] });
+      await sleep(300);
+      check(`L${n}: a non dealer cannot work the kitty`, guest.errors.some(e => e.includes('dealer works this kitty')), guest.errors);
+      const kittyIds = host.state.you.kittyCards.map(c => c.id);
+      const beforeIds = host.state.you.hand.map(c => c.id);
+      if (n === 2) {
+        host.send({ type: 'kittySwap', cardIds: beforeIds.slice(0, 3) });
+        await sleep(300);
+        check('L2: trading 3 cards is refused, the kitty holds only 2', host.errors.some(e => e.includes('Trade 0, 1, or 2')), host.errors);
+      }
+      const picks = beforeIds.slice(0, n);
+      host.send({ type: 'kittySwap', cardIds: picks });
+      await host.waitFor(s => s.phase === 'bidding' && s.handNumber === 1, 'bidding follows the trade, game L' + n);
+      const afterIds = host.state.you.hand.map(c => c.id);
+      check(`L${n}: after trading ${n}, the dealer still holds 13 cards`, afterIds.length === 13, afterIds.length);
+      check(`L${n}: the dealer took the first ${n} kitty card(s), gave up the picked card(s), and no more`,
+        kittyIds.slice(0, n).every(id => afterIds.includes(id)) && picks.every(id => !afterIds.includes(id)) && (n === 2 || !afterIds.includes(kittyIds[n])),
+        { kittyIds, picks, afterIds });
+      if (n === 0) check('L0: trading nothing leaves the dealt hand untouched', JSON.stringify(afterIds.slice().sort()) === JSON.stringify(beforeIds.slice().sort()));
+      await driveToHandEnd([host, guest]);
+      check(`L${n}: the hand plays out all 13 tricks`, host.state.lastHand.tricks.reduce((a, b) => a + b, 0) === 13, host.state.lastHand.tricks);
+      host.close(); guest.close();
+    }
+    await dealerSwapGame(0);
+    await dealerSwapGame(1);
+    await dealerSwapGame(2);
+
+    // ============ GAME M: JJDD stacked with Dealer's Kitty, full game ============
+    console.log('\nGAME M - JJDD plus Dealer\u2019s Kitty stacked, points target 250, bots fill the table');
+    const M1 = new Client('StackHost');
+    await M1.connect();
+    M1.send({ type: 'create', name: 'StackHost' });
+    await M1.waitMsg(m => m.type === 'joined', 'host M joined');
+    M1.send({ type: 'setSettings', settings: { jjdd: true, kitty: 'dealer', targetScore: 250 } });
+    await M1.waitFor(s => s.settings.jjdd === true && s.settings.kitty === 'dealer' && s.settings.targetScore === 250, 'game M rules set');
+    check('host can stack JJDD with the Dealer\u2019s Kitty at the 250 target', M1.state.settings.jjdd && M1.state.settings.kitty === 'dealer' && M1.state.settings.targetScore === 250, M1.state.settings);
+    const tenRestartM = makeTenRestarter(M1);
+    const stopM = autoplay(M1, { bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }), onPhase: tenRestartM });
+    M1.send({ type: 'startGame' });
+    await M1.waitFor(s => s.phase === 'gameOver' && s.gameOverReason !== 'tenOnFirst', 'game M plays to a winner', 420000);
+    stopM();
+    const playedIds = new Set();
+    const handTricksM = new Map();
+    let sawDealerKittyM = false;
+    for (const m of M1.inbox) {
+      if (m.type !== 'state') continue;
+      if (m.phase === 'kitty' && m.kittyWinnerIdx === m.dealerIdx) sawDealerKittyM = true;
+      if ((m.phase === 'handEnd' || m.phase === 'gameOver') && m.lastHand) {
+        if (m.handTricks) for (const t of m.handTricks) for (const p of t.plays) playedIds.add(p.card.id);
+        handTricksM.set(m.lastHand.handNumber, m.lastHand.tricks.reduce((a, b) => a + b, 0));
+      }
+    }
+    check('game M: the dealer kitty phase ran with the dealer working it', sawDealerKittyM === true);
+    check('game M: scored hands played 13 tricks each', handTricksM.size >= 2 && [...handTricksM.values()].every(v => v === 13), [...handTricksM.entries()]);
+    check('game M: the full 54 deck circulated (red deuces and both jokers hit the table)', playedIds.has('H2') && playedIds.has('C2') && playedIds.has('BIG') && playedIds.has('LITTLE'), ['H2', 'C2', 'BIG', 'LITTLE'].filter(id => playedIds.has(id)));
+    check('game M has a winning team at the 250 target', (M1.state.winnerTeam === 0 || M1.state.winnerTeam === 1) && M1.state.scores[M1.state.winnerTeam] >= 250 && M1.state.gameOverReason === 'target', { winner: M1.state.winnerTeam, scores: M1.state.scores, reason: M1.state.gameOverReason });
+    M1.close();
+
+    // ============ GAME N: Dealer's Kitty with Blind Bids, the skip rule ============
+    console.log('\nGAME N - Dealer\u2019s Kitty plus Blind Bids: a dealer team blind skips the trade, an opposing blind does not');
+    const NA = new Client('Alpha'), NB = new Client('Bravo'), NC = new Client('Charlie'), ND = new Client('Delta');
+    const NALL = [NA, NB, NC, ND];
+    for (const c of NALL) await c.connect();
+    NA.send({ type: 'create', name: 'Alpha' });
+    const joinedN = await NA.waitMsg(m => m.type === 'joined', 'host N joined');
+    for (const c of [NB, NC, ND]) { c.send({ type: 'join', code: joinedN.code, name: c.name }); await c.waitMsg(m => m.type === 'joined', c.name + ' N joined'); }
+    NA.send({ type: 'setSettings', settings: { blindBids: true, kitty: 'dealer', targetScore: 750 } });
+    await NA.waitFor(s => s.settings.blindBids === true && s.settings.kitty === 'dealer' && s.settings.targetScore === 750, 'game N rules set');
+    check('host can stack Blind Bids with the Dealer\u2019s Kitty', NA.state.settings.blindBids && NA.state.settings.kitty === 'dealer', NA.state.settings);
+    // Per hand records scanned from every client's broadcast history:
+    // the phases seen, whether a blind bid stood for team 0, and the
+    // dealer's own view of the kitty (only the dealer's client ever
+    // receives kitty cards, and only during the kitty phase).
+    const bucketsN = new Map();
+    const scanIdxN = [0, 0, 0, 0];
+    let epochN = 0;
+    function scanN() {
+      NALL.forEach((c, ci) => {
+        for (; scanIdxN[ci] < c.inbox.length; scanIdxN[ci]++) {
+          const m = c.inbox[scanIdxN[ci]];
+          if (m.type !== 'state' || !m.handNumber) continue;
+          const key = epochN + ':' + m.handNumber;
+          let b = bucketsN.get(key);
+          if (!b) { b = { handNumber: m.handNumber, dealerIdx: m.dealerIdx, phases: new Set(), blindStood: false, dealerKittyView: null, dealerBidHand: null }; bucketsN.set(key, b); }
+          b.phases.add(m.phase);
+          if (m.teamBlind && m.teamBlind[0]) b.blindStood = true;
+          if (ci === m.dealerIdx && m.you) {
+            if (m.phase === 'kitty' && m.you.kittyCards && m.you.kittyCards.length) b.dealerKittyView = { kittyIds: m.you.kittyCards.map(x => x.id), handIds: m.you.hand.map(x => x.id) };
+            if ((m.phase === 'bidding' || m.phase === 'playing') && !b.dealerBidHand && m.you.hand.length) b.dealerBidHand = m.you.hand.map(x => x.id);
+          }
+        }
+      });
+    }
+    const bidPlanN = { Alpha: { type: 'bid', bidKind: 'nil' }, Charlie: { type: 'bid', bidKind: 'nil' }, Bravo: { type: 'bid', bidKind: 'num', bidValue: 1 }, Delta: { type: 'bid', bidKind: 'num', bidValue: 1 } };
+    const tenRestartN0 = makeTenRestarter(NA);
+    const stopsN = NALL.map(c => autoplay(c, {
+      bid: () => bidPlanN[c.name],
+      blind: () => (c.name === 'Alpha' ? { type: 'blindDeclare', value: 6 } : null),
+      kittySwap: s => (s.teamBlind && s.teamBlind[0] && s.you.seat === s.dealerIdx && s.dealerIdx % 2 === 1 ? s.you.hand.slice(0, 1).map(x => x.id) : []),
+      card: () => {
+        const s = c.state;
+        if (s.teamBlind && s.teamBlind[0]) return s.you.team === 0 ? duckCard(c) : winCard(c);
+        return (s.you.seat === 0 || s.you.seat === 1) ? winCard(c) : duckCard(c);
+      },
+      onPhase: c === NA ? (s => { if (s.phase === 'gameOver' && s.gameOverReason === 'tenOnFirst' && s.handNumber === 1) epochN++; tenRestartN0(s); }) : undefined,
+    }));
+    NA.send({ type: 'startGame' });
+    // Team 0 sinks on double Nil bids until it trails by 100 or more and
+    // the blind window opens; Alpha declares Blind 6 on every window
+    // and team 0 ducks the blind hands, so windows keep opening while
+    // the dealer rotates through both teams.
+    let caseA = null, caseB = null;
+    const classifiedN = new Set();
+    const t0N = Date.now();
+    while (Date.now() - t0N < 600000 && !(caseA && caseB)) {
+      scanN();
+      const lhN = NA.state && NA.state.lastHand;
+      if (lhN) {
+        const key = epochN + ':' + lhN.handNumber;
+        if (!classifiedN.has(key)) {
+          classifiedN.add(key);
+          const b = bucketsN.get(key);
+          if (b && b.blindStood) {
+            if (b.dealerIdx % 2 === 0) caseA = b; // the dealer's own team declared blind
+            else caseB = b;                      // only the opposing team declared blind
+          }
+        }
+      }
+      await sleep(150);
+    }
+    for (const stop of stopsN) stop();
+    check('a blind hand with the dealer on the declaring team was observed', !!caseA, [...classifiedN]);
+    if (caseA) check('dealer team blind: the kitty phase never ran and the dealer never saw the kitty', !caseA.phases.has('kitty') && caseA.dealerKittyView === null, { phases: [...caseA.phases], hand: caseA.handNumber });
+    check('a blind hand with the dealer on the other team was observed', !!caseB, [...classifiedN]);
+    if (caseB) {
+      check('opposing team blind: the dealer kitty phase ran and the dealer saw the 2 kitty cards', caseB.phases.has('kitty') && !!caseB.dealerKittyView && caseB.dealerKittyView.kittyIds.length === 2, caseB.dealerKittyView);
+      check('opposing team blind: the dealer trade landed (first kitty card in hand, traded card gone)',
+        !!caseB.dealerBidHand && caseB.dealerBidHand.includes(caseB.dealerKittyView.kittyIds[0]) && !caseB.dealerBidHand.includes(caseB.dealerKittyView.handIds[0]),
+        { kittyIds: caseB.dealerKittyView.kittyIds, traded: caseB.dealerKittyView.handIds[0], bidHand: caseB.dealerBidHand });
+    }
+    for (const c of NALL) c.close();
   } finally {
     server.kill();
   }
