@@ -23,12 +23,13 @@ game fills any empty seats with bots.
 
 Optional environment variables:
 
-| Variable           | Default | Purpose                                  |
-|--------------------|---------|------------------------------------------|
-| `PORT`             | `3001`  | Port the server listens on.              |
-| `BOT_DELAY_MIN_MS` | `900`   | Fastest a bot acts (bid, kitty, play).   |
-| `BOT_DELAY_MAX_MS` | `2200`  | Slowest a bot acts, the human pause.     |
-| `TRICK_PAUSE_MS`   | `1100`  | Pause to read a finished trick.          |
+| Variable           | Default        | Purpose                                  |
+|--------------------|----------------|------------------------------------------|
+| `PORT`             | `3001`         | Port the server listens on.              |
+| `BOT_DELAY_MIN_MS` | `900`          | Fastest a bot acts (bid, kitty, play).   |
+| `BOT_DELAY_MAX_MS` | `2200`         | Slowest a bot acts, the human pause.     |
+| `TRICK_PAUSE_MS`   | `1100`         | Pause to read a finished trick.          |
+| `STATS_FILE`       | `./stats.json` | Where player records are stored.         |
 
 ## How a hand flows
 
@@ -237,6 +238,69 @@ number. Exact scoring, as implemented:
    off, follow suit is hard enforced exactly as before and no call out
    button appears.
 
+## Player records (My Record)
+
+Every human player carries a **career record** that follows them across
+rooms and days. There are no accounts and no sign up: the first time
+the page loads, the browser generates a random player ID and keeps it
+in localStorage (`tap-player-id`). The client sends that ID when it
+creates or joins a room, the server attaches it to the seat, and the
+record is keyed by it. The name on the record is the player's current
+name; the latest name seen for the ID wins. Clear the browser's site
+data and the device starts over with a fresh ID and an empty record.
+
+What is tracked, per human player (bots never get records, and neither
+do seats whose client sent no player ID, so older clients play exactly
+as before):
+
+- **Books won**: every book (trick) the player personally takes, summed
+  across all hands and games. This is the headline stat.
+- **Hands played** and **games played / games won**: a game counts at
+  game over for every seated human, and a win counts when their team
+  won, whatever the game over reason (target, Best of 7 rounds, or 10
+  on the first hand).
+- **Bostons** and **10 on the first hand**: one for each player on the
+  team that ran the Boston or took 10 or more on hand 1, using the
+  hand's official flags (renege book adjustments included, exactly as
+  the game itself judges them).
+- **Nil bids**: bid count, and made count (the bidder took no books).
+  Nil only; there is no Blind Nil in this game.
+- **Blind bids**: called and made, credited to the **declaring player
+  only**, because a blind bid is a team bid. Made means the team made
+  the blind number on the final scored hand.
+- **Call outs**: proven, for each call out the player made that
+  resolved proven; caught, for each proven call out that named them.
+
+**Counting happens exactly once per hand.** Hand scoring is
+provisional: a Renege call out made at the hand summary re-scores the
+hand on the spot, and the scoring routine can run more than once for
+one hand. Career hand stats therefore settle only when the hand is
+FINAL, when the next hand is dealt or when the hand ended the game,
+and they are read from the hand's final record (the final trick
+counts, bids, blind declaration, and adjudications). A re-scored hand
+counts its books, its call out, and everything else exactly once.
+
+**Where the record shows up.** The player's own full record rides on
+their personal state (`you.stats`) and is shown in the **My Record**
+panel, openable from the home screen, the lobby, and the table: games,
+wins and win rate, hands, total books won, Bostons, 10 on the first
+hand, Nils made of bid, Blinds made of called, call outs proven, and
+times caught. A player with nothing yet sees "No games on your record
+yet. Your first table awaits." At the table, each seat's public line
+carries a compact career summary (career games won and total books,
+for example "12 W · 340 books") so players can size each other up.
+
+**Storage.** Records live in a JSON file on disk next to the app
+(`stats.json`, gitignored; the path is overridable with the
+`STATS_FILE` environment variable, which is how the test suite keeps
+its counts isolated). The server loads it at boot, saves it shortly
+after any change, and starts empty rather than crashing if the file
+is missing or corrupt. **Known limitation, accepted for the testers
+phase:** on the free hosting tier the app's local disk can reset on
+redeploys, which would reset the records with it. A hosted database
+is the fix when the game outgrows the testers phase. There is no
+leaderboard yet; that is a later phase built on these records.
+
 ## Chat and reactions (no table talk)
 
 The chat drawer (pill at the bottom right, with an unread badge) is
@@ -426,7 +490,8 @@ bots.js            Bot bidding, card play, and kitty choices
 public/index.html  The entire phone client (no build step, no CDN)
 public/characters/ The four cast portraits (webp) for the seat medallions
 test/e2e-test.js   Unit checks plus scripted WebSocket games
-test/last-run.log  Latest test output (290 checks)
+test/last-run.log  Latest test output (318 checks)
+stats.json         Runtime player records (gitignored, created by the server)
 ```
 
 ## Test
@@ -496,8 +561,22 @@ against a second server spawned with shortened windows: a
 disconnected lobby room expiring and answering like a bad code, a
 disconnected in-progress game expiring on the longer game window, a
 room with a connected human never expiring past the window, and
-rejoins inside the window resetting the idle clock. Latest verified
-result: **290 passed, 0 failed**, in two consecutive runs.
+rejoins inside the window resetting the idle clock. Player records
+coverage: a scripted hand whose books are matched against the hand
+record exactly, a Nil bid counted made or busted by the books, a made
+Blind 6 credited to the declarer (one called per declaration across a
+whole steered game, with hands and books matched against an
+independent count from the public state stream), full games in two
+separate rooms accumulating on one player ID against the same
+independent count, a second player ID at the same tables holding a
+fully separate record, the stats file holding exactly the human IDs
+(bots get none), a proven call out banking one proven for the accuser
+and one caught for the reneging player, a false call out at the hand
+summary re-scoring the hand without double counting its books or the
+call, a seat with no player ID playing normally with no record, and
+the store surviving a server restart (written, restarted, read back).
+Latest verified result: **318 passed, 0 failed**, in two consecutive
+runs.
 
 ## Deploy notes (not deployed)
 

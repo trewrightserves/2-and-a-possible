@@ -26,9 +26,78 @@ const TRICK_PAUSE_MS = parseInt(process.env.TRICK_PAUSE_MS || '1100', 10);
 const ROOM_IDLE_LOBBY_MS = parseInt(process.env.ROOM_IDLE_LOBBY_MS || String(60 * 60 * 1000), 10);
 const ROOM_IDLE_GAME_MS = parseInt(process.env.ROOM_IDLE_GAME_MS || String(2 * 60 * 60 * 1000), 10);
 const ROOM_SWEEP_MS = parseInt(process.env.ROOM_SWEEP_MS || String(5 * 60 * 1000), 10);
+// Player records live in a JSON file on disk next to the app. The path
+// is env overridable so the test suite can run against a throwaway file.
+const STATS_FILE = process.env.STATS_FILE || path.join(__dirname, 'stats.json');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const rooms = new Map();
+
+// ---------- player records ----------
+// Career stats for human players, keyed by a player ID the client
+// generates once and keeps in localStorage (no accounts, no sign up).
+// Bots never get records, and neither do seats whose client sent no
+// player ID (older clients play exactly as before). The store loads at
+// boot; a missing or corrupt file starts empty rather than crashing.
+// On the free hosting tier this file can reset on redeploys, which is
+// an accepted limitation for the testers phase.
+const STAT_FIELDS = ['gamesPlayed', 'gamesWon', 'handsPlayed', 'booksWon', 'bostons', 'tenOnFirst', 'nilsBid', 'nilsMade', 'blindsCalled', 'blindsMade', 'callOutsProven', 'callOutsCaught'];
+function emptyStats(name) {
+  const rec = { name: String(name || 'Player').slice(0, 20), updatedAt: 0 };
+  for (const f of STAT_FIELDS) rec[f] = 0;
+  return rec;
+}
+function sanitizeStats(raw, name) {
+  const rec = emptyStats(raw && typeof raw.name === 'string' ? raw.name : name);
+  if (raw && typeof raw === 'object') {
+    for (const f of STAT_FIELDS) { const v = Math.floor(Number(raw[f])); if (Number.isFinite(v) && v > 0) rec[f] = v; }
+    if (Number.isFinite(Number(raw.updatedAt))) rec.updatedAt = Number(raw.updatedAt);
+  }
+  return rec;
+}
+function loadStats() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [id, rec] of Object.entries(parsed)) if (cleanPlayerId(id)) out[id] = sanitizeStats(rec);
+    return out;
+  } catch { return {}; }
+}
+const statsStore = loadStats();
+let statsSaveTimer = null;
+function saveStats() {
+  if (statsSaveTimer) return;
+  statsSaveTimer = setTimeout(() => {
+    statsSaveTimer = null;
+    try { fs.writeFileSync(STATS_FILE, JSON.stringify(statsStore)); }
+    catch (e) { console.error('stats save failed', e); }
+  }, 250);
+  if (statsSaveTimer.unref) statsSaveTimer.unref();
+}
+function cleanPlayerId(v) {
+  if (typeof v !== 'string') return null;
+  const id = v.trim();
+  return /^[A-Za-z0-9-]{8,64}$/.test(id) ? id : null;
+}
+function ensureStats(id, name) {
+  if (!statsStore[id]) statsStore[id] = emptyStats(name);
+  return statsStore[id];
+}
+// The live record for a seated player, or null: bots and seats with no
+// player ID never get records.
+function statsRecordFor(player) {
+  if (!player || player.isBot || !player.playerKey) return null;
+  return ensureStats(player.playerKey, player.name);
+}
+// Attaches a client sent player ID to a seat. The latest name seen for
+// the ID wins, so the record follows the player across rooms and days.
+function attachPlayerId(player, rawId) {
+  const id = cleanPlayerId(rawId);
+  if (!id || player.isBot) return;
+  player.playerKey = id;
+  ensureStats(id, player.name).name = player.name;
+}
 
 // Chat rule: free text chat is open in the lobby, between hands, and at
 // game over. During blind, bidding, kitty, and playing it is closed
@@ -67,7 +136,7 @@ function defaultSettings() {
 
 function makePlayer(name) {
   return {
-    id: newId(), token: newToken(),
+    id: newId(), token: newToken(), playerKey: null,
     name: String(name || 'Player').slice(0, 20),
     ws: null, connected: false, isBot: false, personality: null,
     hand: [], bid: null, tricks: 0, _botTimer: null, _botFor: null,
@@ -108,6 +177,8 @@ function makeRoom(host) {
     bookAdjust: [0, 0],  // per team book adjustments applied at scoring
     lastCallOut: null,
     scoreSnapshot: null, // scores/bags/roundsWon at hand start (handEnd re-score base)
+    statsHandCounted: false, // career stats for the current hand are final
+    statsGameCounted: false, // career game stats for the current game are final
   };
   rooms.set(room.code, room);
   return room;
@@ -169,6 +240,9 @@ function stateFor(room, me) {
       legal: room.phase === 'playing' && room.currentTurn === mySeat
         ? legalIdsFor(room, me) : [],
       kittyCards: room.phase === 'kitty' && room.kittyWinnerIdx === mySeat ? (room.kittyCards || []) : [],
+      // This player's own career record (null when the seat carries no
+      // player ID). Updated in place as hands and games finalize.
+      stats: me.playerKey ? { ...(statsStore[me.playerKey] || emptyStats(me.name)) } : null,
     },
     players: room.players.map((p, i) => ({
       id: p.id, name: p.name, seat: i, team: teamOf(i),
@@ -179,6 +253,10 @@ function stateFor(room, me) {
       bid: p.bid ? G.bidLabel(p.bid) : null,
       blindDecision: p.blindDecision,
       tricks: p.tricks,
+      // Compact public career line so the table can size each other up.
+      career: (!p.isBot && p.playerKey && statsStore[p.playerKey])
+        ? { gamesWon: statsStore[p.playerKey].gamesWon, booksWon: statsStore[p.playerKey].booksWon }
+        : null,
     })),
     dealerIdx: room.dealerIdx,
     handNumber: room.handNumber,
@@ -278,10 +356,12 @@ function startGame(room) {
   room.scores = [0, 0]; room.bags = [0, 0];
   room.roundsWon = [0, 0]; room.gameOverReason = null;
   room.handNumber = 0; room.dealerIdx = 0; room.winnerTeam = null; room.lastHand = null;
+  room.statsGameCounted = false;
   startHand(room);
 }
 function startHand(room) {
   room.handNumber += 1;
+  room.statsHandCounted = false;
   if (room.handNumber > 1) room.dealerIdx = (room.dealerIdx + 1) % 4;
   const s = room.settings;
   const deck = shuffle(G.buildDeck(s));
@@ -514,8 +594,80 @@ function applyHandScore(room) {
     room.phase = 'handEnd';
   }
   broadcast(room);
+  // A hand that ends the game is final the moment it lands (call outs
+  // are closed at game over), so its career stats settle right here. A
+  // hand that stops at the summary is NOT final yet: a handEnd call
+  // out can still re-score it, so its stats wait for the next deal
+  // (see the nextHand handler and finalizeHandStats).
+  if (room.phase === 'gameOver') { finalizeHandStats(room); finalizeGameStats(room); broadcast(room); }
 }
 function scoreHand(room) { applyHandScore(room); }
+
+// ---------- career stats finalizing ----------
+// Hand stats are counted exactly once per hand per player, and only
+// when the hand is FINAL: when the next hand is dealt, or when the
+// hand ended the game. That is what keeps the idempotent handEnd
+// re-score from double counting: applyHandScore may run several times
+// for one hand, but this runs once, reading the hand's final record
+// (room.lastHand) and the final adjudications (room.accusations).
+// Books are the raw per seat trick counts: the books the player
+// personally took at the table. Boston and 10 on the first hand read
+// the hand's official flags, which already include any renege book
+// adjustments, matching how the game itself judges them.
+function finalizeHandStats(room) {
+  if (room.statsHandCounted || !room.lastHand) return;
+  room.statsHandCounted = true;
+  const lh = room.lastHand;
+  let changed = false;
+  room.players.forEach((p, seat) => {
+    const rec = statsRecordFor(p);
+    if (!rec) return;
+    changed = true;
+    const team = teamOf(seat);
+    const myBooks = lh.tricks[seat] || 0;
+    rec.handsPlayed += 1;
+    rec.booksWon += myBooks;
+    if (lh.bostonTeam === team) rec.bostons += 1;
+    if (lh.tenOnFirstTeam === team) rec.tenOnFirst += 1;
+    if (p.bid && p.bid.kind === 'nil') {
+      rec.nilsBid += 1;
+      if (myBooks === 0) rec.nilsMade += 1;
+    }
+    const tb = room.teamBlind && room.teamBlind[team];
+    if (tb && tb.declarerSeat === seat) {
+      rec.blindsCalled += 1;
+      const res = lh.results[team];
+      if (res && res.blindValue > 0 && !res.set) rec.blindsMade += 1;
+    }
+    rec.updatedAt = Date.now();
+  });
+  for (let t = 0; t < 2; t++) {
+    const acc = room.accusations && room.accusations[t];
+    if (!acc || !acc.proven) continue;
+    const accuser = statsRecordFor(room.players[acc.accuserSeat]);
+    if (accuser) { accuser.callOutsProven += 1; accuser.updatedAt = Date.now(); changed = true; }
+    const accused = statsRecordFor(room.players[acc.accusedSeat]);
+    if (accused) { accused.callOutsCaught += 1; accused.updatedAt = Date.now(); changed = true; }
+  }
+  if (changed) saveStats();
+}
+// Game stats settle once per game, at game over: every seated human
+// banks a played game, and the winning team's humans bank a win. Any
+// game over reason counts, including 10 on the first hand and Best of 7.
+function finalizeGameStats(room) {
+  if (room.statsGameCounted) return;
+  room.statsGameCounted = true;
+  let changed = false;
+  room.players.forEach((p, seat) => {
+    const rec = statsRecordFor(p);
+    if (!rec) return;
+    changed = true;
+    rec.gamesPlayed += 1;
+    if (room.winnerTeam !== null && room.winnerTeam !== undefined && teamOf(seat) === room.winnerTeam) rec.gamesWon += 1;
+    rec.updatedAt = Date.now();
+  });
+  if (changed) saveStats();
+}
 
 // ---------- messages ----------
 function handleMessage(room, player, msg) {
@@ -736,6 +888,9 @@ function handleMessage(room, player, msg) {
     case 'nextHand': {
       if (!isHost(room, player)) return fail(player, 'Only the host can deal the next hand.');
       if (room.phase !== 'handEnd') return fail(player, 'This hand is not scored yet.');
+      // Dealing the next hand makes the scored hand final: settle its
+      // career stats now, before startHand resets the hand's records.
+      finalizeHandStats(room);
       room.dealerIdx = room.dealerIdx; // startHand advances it
       startHand(room);
       break;
@@ -792,6 +947,7 @@ wss.on('connection', ws => {
     try {
       if (msg.type === 'create') {
         player = makePlayer(msg.name);
+        attachPlayerId(player, msg.playerId);
         room = makeRoom(player);
         player.ws = ws; player.connected = true;
         send(player, { type: 'joined', code: room.code, playerId: player.id, token: player.token, isHost: true });
@@ -808,6 +964,7 @@ wss.on('connection', ws => {
         if (!seatPlayer && msg.name) seatPlayer = room.players.find(p => !p.connected && !p.isBot && p.name.toLowerCase() === String(msg.name).toLowerCase());
         if (seatPlayer) {
           player = seatPlayer;
+          if (msg.playerId) attachPlayerId(player, msg.playerId);
           player.ws = ws; player.connected = true;
           send(player, { type: 'joined', code: room.code, playerId: player.id, token: player.token, isHost: isHost(room, player), rejoined: true });
           broadcast(room);
@@ -816,6 +973,7 @@ wss.on('connection', ws => {
         if (room.phase !== 'lobby') { ws.send(JSON.stringify({ type: 'error', message: 'That game already started. Rejoin with the same name to reclaim your seat.' })); return; }
         if (room.players.length >= 4) { ws.send(JSON.stringify({ type: 'error', message: 'That room is full (4 players).' })); return; }
         player = makePlayer(msg.name);
+        attachPlayerId(player, msg.playerId);
         player.ws = ws; player.connected = true;
         room.players.push(player);
         send(player, { type: 'joined', code: room.code, playerId: player.id, token: player.token, isHost: false });

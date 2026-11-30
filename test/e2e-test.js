@@ -5,6 +5,7 @@
 // WebSocket clients: a scripted 4 human hand with Nil and the signature bid,
 // a JJDD plus Kitty bot game played all the way to a winner, and a rejoin.
 const { spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const G = require('../game');
 const BOTS = require('../bots');
@@ -346,6 +347,48 @@ function makeTenRestarter(client, max = 3) {
   };
 }
 
+// Career stats oracle: derives the expected record for one client
+// purely from its public state stream (final hand records and game
+// over edges), so the stats tests compare the server's you.stats
+// against an independent count. Raw per seat tricks never change on a
+// re-score, each (epoch, handNumber) hand is recorded once with its
+// latest flags, and an epoch turns over whenever a fresh game starts
+// (a lobby pass or hand numbers restarting), restart blowouts included.
+function careerFromInbox(client) {
+  let epoch = 0, lastPhase = null, lastHandNo = 0, games = 0, wins = 0;
+  const hands = new Map();
+  for (const m of client.inbox) {
+    if (m.type !== 'state') continue;
+    const s = m;
+    if (s.phase === 'lobby' && lastPhase && lastPhase !== 'lobby') epoch++;
+    if (typeof s.handNumber === 'number' && s.handNumber < lastHandNo) epoch++;
+    if (typeof s.handNumber === 'number' && s.handNumber > lastHandNo) lastHandNo = s.handNumber;
+    if ((s.phase === 'handEnd' || s.phase === 'gameOver') && s.lastHand) {
+      hands.set(epoch + ':' + s.lastHand.handNumber, {
+        tricks: s.lastHand.tricks.slice(), seat: s.you.seat,
+        boston: s.lastHand.bostonTeam === s.you.team, ten: s.lastHand.tenOnFirstTeam === s.you.team,
+      });
+    }
+    if (s.phase === 'gameOver' && lastPhase !== 'gameOver') { games++; if (s.winnerTeam === s.you.team) wins++; }
+    lastPhase = s.phase;
+  }
+  let books = 0, bostons = 0, tens = 0;
+  for (const h of hands.values()) { books += h.tricks[h.seat] || 0; if (h.boston) bostons++; if (h.ten) tens++; }
+  return { books, hands: hands.size, games, wins, bostons, tens };
+}
+
+// After a hand ends, make it final (the host deals the next hand, which
+// is what settles career stats) unless the hand already ended the game.
+async function finalizeAndRead(client, hostClient) {
+  const s = client.state;
+  if (s && s.phase === 'handEnd') {
+    hostClient.send({ type: 'nextHand' });
+    await client.waitFor(x => x.handNumber === (s.lastHand ? s.lastHand.handNumber : 0) + 1 || x.phase === 'gameOver', 'next hand dealt, stats settled');
+  }
+  await sleep(250);
+  return client.state.you.stats;
+}
+
 // Card steering for scripted hands: try to take the trick, or duck it.
 function winCard(client) {
   const s = client.state;
@@ -370,8 +413,13 @@ function duckCard(client) {
 async function main() {
   unitTests();
 
+  // Player records run against a throwaway file so counts start at
+  // zero on every run and the app folder stays clean.
+  const STATS_TMP = path.join(__dirname, 'stats-test-' + process.pid + '.json');
+  try { fs.unlinkSync(STATS_TMP); } catch {}
+  const serverEnv = { ...process.env, PORT: String(PORT), BOT_DELAY_MIN_MS: '15', BOT_DELAY_MAX_MS: '45', TRICK_PAUSE_MS: '50', STATS_FILE: STATS_TMP };
   const server = spawn('node', [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), BOT_DELAY_MIN_MS: '15', BOT_DELAY_MAX_MS: '45', TRICK_PAUSE_MS: '50' },
+    env: serverEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stderr.on('data', d => process.stderr.write('[server] ' + d));
@@ -394,6 +442,7 @@ async function main() {
   check('How to Play describes both kitty modes and the blind skip rule', homeHtml.includes("Dealer's:</b>") && homeHtml.includes('the trade is skipped that hand') && homeHtml.includes('full 54'), homeHtml.length);
   check('home page carries the My Tables bar, the your turn badge, and the 5 table cap copy', homeHtml.includes('id="tables-bar"') && homeHtml.includes('YOUR TURN') && homeHtml.includes('You are at 5 tables. Leave one to join another.') && homeHtml.includes('tap-tables') && homeHtml.includes('MAX_TABLES = 5'), homeHtml.length);
   check('How to Play documents multi table play', homeHtml.includes('More than one table: My Tables') && homeHtml.includes('up to 5 tables at once'), homeHtml.length);
+  check('home page carries the My Record panel, its open buttons, and the device player ID plumbing', homeHtml.includes('id="record-panel"') && homeHtml.includes('id="btn-record"') && homeHtml.includes('id="btn-record-lobby"') && homeHtml.includes('id="btn-record-game"') && homeHtml.includes('tap-player-id') && homeHtml.includes('you.stats') && homeHtml.includes('My Record'), homeHtml.length);
 
   // ============ CLIENT: multi table pure helpers, extracted from the page ============
   console.log('\nCLIENT - multi table pure helpers (extracted from the served page)');
@@ -669,7 +718,7 @@ async function main() {
     console.log('\nGAME G - Blind Bids on, build a 100 point gap, then a scripted blind hand');
     const GA = new Client('Alpha'), GB = new Client('Bravo'), GC = new Client('Charlie'), GD = new Client('Delta');
     for (const c of [GA, GB, GC, GD]) await c.connect();
-    GA.send({ type: 'create', name: 'Alpha' });
+    GA.send({ type: 'create', name: 'Alpha', playerId: 'test-blind-0001' });
     const joinedG = await GA.waitMsg(m => m.type === 'joined', 'host G joined');
     for (const c of [GB, GC, GD]) { c.send({ type: 'join', code: joinedG.code, name: c.name }); await c.waitMsg(m => m.type === 'joined', c.name + ' G joined'); }
     GA.send({ type: 'setSettings', settings: { blindBids: true } });
@@ -765,6 +814,17 @@ async function main() {
     }
     for (const stop of stopsG) stop();
     check('a steered blind team made its Blind 6 (double pay verified on the made hand)', madeBlind, { attempts: blindAttempts, madeInfo });
+    // Career stats for the blind game: the declarer's record settles
+    // when the made hand is finalized by the next deal.
+    if (GA.state.phase === 'handEnd') {
+      GA.send({ type: 'nextHand' });
+      await GA.waitFor(s => s.handNumber === lastBlindHand + 1, 'blind game next hand dealt, stats settled');
+      await sleep(250);
+    }
+    const statsG = GA.state.you.stats;
+    const oracleG = careerFromInbox(GA);
+    check('blind record: one called per declaration, exactly one made (the steered make)', !!statsG && statsG.blindsCalled === blindAttempts && statsG.blindsMade === 1, { stats: statsG, attempts: blindAttempts });
+    check('blind record: hands and books match the independent count for the whole game', !!statsG && statsG.handsPlayed === oracleG.hands && statsG.booksWon === oracleG.books, { stats: statsG, oracle: oracleG });
     for (const c of [GA, GB, GC, GD]) c.close();
 
     // ============ GAME H: Blind Bids on, solo host plus bots, full game ============
@@ -1238,12 +1298,212 @@ async function main() {
     check('room B finishing never touched room A: still its own hand 1 result', OMA2.state.code === oCodeA && !!OMA2.state.lastHand && OMA2.state.lastHand.handNumber === 1, { aPhase: OMA2.state.phase, aHand: OMA2.state.lastHand && OMA2.state.lastHand.handNumber });
     OH.close(); OMA2.close(); OMB2.close();
 
+    // ============ GAME P1: career stats, one hand counted exactly ============
+    console.log('\nGAME P1 - player records: one scripted hand lands on the record exactly once');
+    const P1 = new Client('StatPat');
+    await P1.connect();
+    P1.send({ type: 'create', name: 'StatPat', playerId: 'test-pat-0001' });
+    await P1.waitMsg(m => m.type === 'joined', 'host P1 joined');
+    await P1.waitFor(s => s.phase === 'lobby', 'P1 lobby');
+    check('a fresh player ID starts with an empty record riding on state', !!P1.state.you.stats && P1.state.you.stats.gamesPlayed === 0 && P1.state.you.stats.booksWon === 0 && P1.state.you.stats.name === 'StatPat', P1.state.you.stats);
+    P1.send({ type: 'startGame' });
+    await driveToHandEnd([P1]);
+    const lhP1 = P1.state.lastHand;
+    const seatP1 = P1.state.you.seat;
+    const overP1 = P1.state.phase === 'gameOver';
+    check('P1 hand completed all 13 tricks', !!lhP1 && lhP1.tricks.reduce((a, b) => a + b, 0) === 13, lhP1 && lhP1.tricks);
+    const statsP1 = await finalizeAndRead(P1, P1);
+    check('P1 record: the hand is counted once and the books match the hand record exactly', !!statsP1 && statsP1.handsPlayed === 1 && statsP1.booksWon === lhP1.tricks[seatP1], { stats: statsP1, handTricks: lhP1.tricks, seat: seatP1 });
+    check('P1 record: game counted only if the hand ended the game', !!statsP1 && statsP1.gamesPlayed === (overP1 ? 1 : 0) && statsP1.tenOnFirst === (overP1 && lhP1.tenOnFirstTeam === P1.state.you.team ? 1 : 0), { stats: statsP1, over: overP1 });
+    const meP1 = P1.state.players[seatP1];
+    check('P1 table line: my seat shows the career summary, bots show none', !!meP1.career && meP1.career.booksWon === statsP1.booksWon && meP1.career.gamesWon === statsP1.gamesWon && P1.state.players.filter(p => p.isBot).every(p => p.career === null), P1.state.players.map(p => p.career));
+    P1.close();
+
+    // ============ GAME P1b: a Nil bid lands on the record ============
+    console.log('\nGAME P1b - player records: a Nil bid is counted, made or busted by the books');
+    const PN = new Client('NilPat');
+    await PN.connect();
+    PN.send({ type: 'create', name: 'NilPat', playerId: 'test-nil-0001' });
+    await PN.waitMsg(m => m.type === 'joined', 'host P1b joined');
+    PN.send({ type: 'startGame' });
+    // Drive one hand by hand (no autoplay, so no early nextHand): the
+    // host bids Nil, everyone else follows the standard drivers.
+    {
+      const t0 = Date.now();
+      let donePN = false;
+      while (Date.now() - t0 < 180000 && !donePN) {
+        const s = PN.state;
+        if (s) {
+          if (s.phase === 'handEnd' || s.phase === 'gameOver') donePN = true;
+          else if (s.phase === 'bidding' && s.bidTurn === s.you.seat && !s.you.bid) PN.send({ type: 'bid', bidKind: 'nil' });
+          else if (s.phase === 'playing' && s.currentTurn === s.you.seat && s.you.legal.length) PN.send({ type: 'playCard', cardId: followCard(PN) });
+        }
+        if (!donePN) await sleep(90);
+      }
+      if (!donePN) throw new Error('P1b hand did not complete');
+    }
+    const lhPN = PN.state.lastHand;
+    const seatPN = PN.state.you.seat;
+    check('P1b hand recorded the Nil bid', !!lhPN && lhPN.bids[seatPN] === 'Nil', lhPN && lhPN.bids);
+    const statsPN = await finalizeAndRead(PN, PN);
+    check('P1b record: one Nil bid, made exactly when the bidder took no books', !!statsPN && statsPN.nilsBid === 1 && statsPN.nilsMade === (lhPN.tricks[seatPN] === 0 ? 1 : 0) && statsPN.handsPlayed === 1 && statsPN.booksWon === lhPN.tricks[seatPN], { stats: statsPN, tricks: lhPN.tricks, seat: seatPN });
+    PN.close();
+
+    // ============ GAME P2: the record follows the player across rooms ============
+    console.log('\nGAME P2 - player records: stats accumulate across two rooms, a second player stays separate');
+    async function playTrackedGame(hostClient, guestClient, label) {
+      // Records are cumulative across rooms, so settle waits compare
+      // against the gamesPlayed each player carried INTO this game.
+      const baseOf = c => (c.state && c.state.you.stats) ? c.state.you.stats.gamesPlayed : 0;
+      const baseHost = baseOf(hostClient);
+      const baseGuest = guestClient ? baseOf(guestClient) : 0;
+      const stops = [];
+      const restart = makeTenRestarter(hostClient);
+      stops.push(autoplay(hostClient, { bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }), onPhase: restart }));
+      if (guestClient) stops.push(autoplay(guestClient, { bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }) }));
+      hostClient.send({ type: 'startGame' });
+      await hostClient.waitFor(s => s.phase === 'gameOver' && s.gameOverReason !== 'tenOnFirst', label + ' plays to a winner', 420000);
+      for (const stop of stops) stop();
+      // The game over finalize is followed by a fresh broadcast carrying
+      // the settled record; wait until it lands before reading stats.
+      await until(() => {
+        const exp = careerFromInbox(hostClient);
+        return hostClient.state.you.stats && hostClient.state.you.stats.gamesPlayed === baseHost + exp.games && exp.games >= 1;
+      }, label + ' record settled', 20000);
+      if (guestClient) {
+        await until(() => {
+          const exp = careerFromInbox(guestClient);
+          return guestClient.state.you.stats && guestClient.state.you.stats.gamesPlayed === baseGuest + exp.games && exp.games >= 1;
+        }, label + ' guest record settled', 20000);
+      }
+    }
+    const P2 = new Client('Pat');
+    await P2.connect();
+    P2.send({ type: 'create', name: 'Pat', playerId: 'test-pat-0002' });
+    await P2.waitMsg(m => m.type === 'joined', 'host P2 joined');
+    P2.send({ type: 'setSettings', settings: { targetScore: 250 } });
+    await P2.waitFor(s => s.settings.targetScore === 250, 'P2 room 1 target set');
+    await playTrackedGame(P2, null, 'P2 room 1');
+    const expP2a = careerFromInbox(P2);
+    const stP2a = P2.state.you.stats;
+    check('P2 room 1: record matches the independent count (games, wins, hands, books, Bostons, 10s)', !!stP2a && stP2a.gamesPlayed === expP2a.games && stP2a.gamesWon === expP2a.wins && stP2a.handsPlayed === expP2a.hands && stP2a.booksWon === expP2a.books && stP2a.bostons === expP2a.bostons && stP2a.tenOnFirst === expP2a.tens, { stats: stP2a, expected: expP2a });
+    P2.close();
+    // Room 2: same player ID, new room, plus a second human with her own ID.
+    const P2b = new Client('Pat'), P2S = new Client('Sam');
+    await P2b.connect(); await P2S.connect();
+    P2b.send({ type: 'create', name: 'Pat', playerId: 'test-pat-0002' });
+    const joinedP2b = await P2b.waitMsg(m => m.type === 'joined', 'host P2 room 2 joined');
+    P2S.send({ type: 'join', code: joinedP2b.code, name: 'Sam', playerId: 'test-sam-0001' });
+    await P2S.waitMsg(m => m.type === 'joined', 'Sam joins P2 room 2');
+    P2b.send({ type: 'setSettings', settings: { targetScore: 250 } });
+    await P2b.waitFor(s => s.settings.targetScore === 250 && s.players.length === 2, 'P2 room 2 set');
+    await playTrackedGame(P2b, P2S, 'P2 room 2');
+    const expP2b = careerFromInbox(P2b), expSam = careerFromInbox(P2S);
+    const stP2b = P2b.state.you.stats, stSam = P2S.state.you.stats;
+    check('P2 room 2: the record followed the player ID into a new room and kept accumulating', !!stP2b && stP2b.gamesPlayed === expP2a.games + expP2b.games && stP2b.handsPlayed === expP2a.hands + expP2b.hands && stP2b.booksWon === expP2a.books + expP2b.books && stP2b.gamesWon === expP2a.wins + expP2b.wins, { stats: stP2b, room1: expP2a, room2: expP2b });
+    check('P2 room 2: the second player ID holds its own separate record from the same games', !!stSam && stSam.gamesPlayed === expSam.games && stSam.handsPlayed === expSam.hands && stSam.booksWon === expSam.books && stSam.gamesPlayed < stP2b.gamesPlayed && stSam.name === 'Sam', { sam: stSam, expectedSam: expSam, patGames: stP2b.gamesPlayed });
+    await sleep(700); // let the debounced store write land
+    const diskP2 = JSON.parse(fs.readFileSync(STATS_TMP, 'utf8'));
+    check('the stats file holds exactly the human player IDs (bots never get records)', JSON.stringify(Object.keys(diskP2).sort()) === JSON.stringify(['test-blind-0001', 'test-nil-0001', 'test-pat-0001', 'test-pat-0002', 'test-sam-0001']), Object.keys(diskP2));
+    check('the stats file matches the live records', diskP2['test-pat-0002'].gamesPlayed === stP2b.gamesPlayed && diskP2['test-pat-0002'].booksWon === stP2b.booksWon && diskP2['test-sam-0001'].gamesPlayed === stSam.gamesPlayed, { diskPat: diskP2['test-pat-0002'], livePat: stP2b });
+    P2b.close(); P2S.close();
+
+    // ============ GAME P3a: a proven call out counts once, for both sides ============
+    console.log('\nGAME P3a - player records: a proven renege call out lands once on each record');
+    const RA = new Client('Ref'), RB = new Client('Ren'), RC = new Client('Cal'), RD = new Client('Dee');
+    for (const c of [RA, RB, RC, RD]) await c.connect();
+    RA.send({ type: 'create', name: 'Ref', playerId: 'test-ref-0001' });
+    const joinedP3 = await RA.waitMsg(m => m.type === 'joined', 'host P3a joined');
+    RB.send({ type: 'join', code: joinedP3.code, name: 'Ren', playerId: 'test-ren-0001' });
+    await RB.waitMsg(m => m.type === 'joined', 'Ren P3a joined');
+    for (const c of [RC, RD]) { c.send({ type: 'join', code: joinedP3.code, name: c.name }); await c.waitMsg(m => m.type === 'joined', c.name + ' P3a joined'); }
+    RA.send({ type: 'setSettings', settings: { renegeCallOuts: true } });
+    await RA.waitFor(s => s.settings.renegeCallOuts === true, 'P3a renege rule set');
+    const p3 = { done: false, trickN: null };
+    const stopsP3 = [RA, RB, RC, RD].map(c => autoplay(c, {
+      bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }),
+      card: s => {
+        if (c === RB && !p3.done && s.trick.length) {
+          const led = G.effectiveSuit(s.trick[0].card, s.settings);
+          const hasLed = s.you.hand.some(x => G.effectiveSuit(x, s.settings) === led);
+          const off = s.you.hand.find(x => G.effectiveSuit(x, s.settings) !== led);
+          if (hasLed && off) { p3.done = true; p3.trickN = s.tricksWon.reduce((a, b) => a + b, 0) + 1; return off.id; }
+        }
+        return followCard(c);
+      },
+    }));
+    RA.send({ type: 'startGame' });
+    await until(() => p3.done, 'Ren reneges at the first opportunity', 240000);
+    await RA.waitFor(s => (s.handTricks || []).length >= p3.trickN, 'the reneged book is on record, P3a');
+    for (const stop of stopsP3) stop();
+    RA.send({ type: 'callOut', accusedSeat: 1, trickN: p3.trickN });
+    const coP3 = await RA.waitMsg(m => m.type === 'callOutResult' && m.accuserSeat === 0, 'P3a proven call out result');
+    check('P3a call out resolves proven', coP3.proven === true && coP3.accusedSeat === 1, coP3);
+    await driveToHandEnd([RA, RB, RC, RD]);
+    const lhP3 = RA.state.lastHand;
+    const statsRA = await finalizeAndRead(RA, RA);
+    const statsRB = await finalizeAndRead(RB, RA);
+    check('P3a records: the accuser banks exactly one proven call out and the hand counted once', !!statsRA && statsRA.callOutsProven === 1 && statsRA.callOutsCaught === 0 && statsRA.handsPlayed === 1 && statsRA.booksWon === lhP3.tricks[0], { stats: statsRA, tricks: lhP3.tricks });
+    check('P3a records: the caught reneging player banks exactly one caught', !!statsRB && statsRB.callOutsCaught === 1 && statsRB.callOutsProven === 0 && statsRB.handsPlayed === 1 && statsRB.booksWon === lhP3.tricks[1], { stats: statsRB, tricks: lhP3.tricks });
+    check('P3a: a seat with no player ID has no record and no career line', RC.state.you.stats === null && RC.state.players[RC.state.you.seat].career === null, RC.state.you.stats);
+    for (const c of [RA, RB, RC, RD]) c.close();
+
+    // ============ GAME P3b: a handEnd re-score does not double count ============
+    console.log('\nGAME P3b - player records: a false call out at the summary re-scores without double counting');
+    const P3H = new Client('HostS');
+    await P3H.connect();
+    P3H.send({ type: 'create', name: 'HostS', playerId: 'test-hostk-0001' });
+    await P3H.waitMsg(m => m.type === 'joined', 'host P3b joined');
+    P3H.send({ type: 'setSettings', settings: { renegeCallOuts: true } });
+    await P3H.waitFor(s => s.settings.renegeCallOuts === true, 'P3b renege rule set');
+    P3H.send({ type: 'startGame' });
+    for (let attempt = 0; attempt < 6 && P3H.state.phase !== 'handEnd'; attempt++) {
+      await driveToHandEnd([P3H]);
+      if (P3H.state.phase === 'gameOver') {
+        P3H.send({ type: 'playAgain' });
+        await P3H.waitFor(s => s.phase === 'lobby', 'P3b back to lobby after a blowout');
+        P3H.send({ type: 'startGame' });
+      }
+    }
+    check('P3b hand ends at the summary (bots never renege, so the call is false)', P3H.state.phase === 'handEnd' && !!P3H.state.lastHand, P3H.state.phase);
+    const beforeP3 = { ...P3H.state.you.stats };
+    const seatP3 = P3H.state.you.seat;
+    P3H.send({ type: 'callOut', accusedSeat: 1, trickN: 1 });
+    const coP3b = await P3H.waitMsg(m => m.type === 'callOutResult', 'P3b call out result');
+    check('P3b call out is accepted at the summary and resolves false', coP3b.proven === false && coP3b.penalizedTeam === P3H.state.you.team, coP3b);
+    await P3H.waitFor(s => !!s.lastHand && s.lastHand.bookAdjust && s.lastHand.bookAdjust[P3H.state.you.team] === -3, 'P3b hand re-scored with the penalty');
+    const lhP3b = P3H.state.lastHand;
+    const statsP3b = await finalizeAndRead(P3H, P3H);
+    check('P3b record: the re-scored hand counts its books and the hand exactly once', !!statsP3b && statsP3b.handsPlayed === beforeP3.handsPlayed + 1 && statsP3b.booksWon === beforeP3.booksWon + lhP3b.tricks[seatP3], { before: beforeP3, after: statsP3b, tricks: lhP3b.tricks, seat: seatP3 });
+    check('P3b record: a false call out adds no proven and no caught', !!statsP3b && statsP3b.callOutsProven === beforeP3.callOutsProven && statsP3b.callOutsCaught === beforeP3.callOutsCaught, { before: beforeP3, after: statsP3b });
+    P3H.close();
+
+    // ============ GAME P4: no player ID, no record, game plays on ============
+    console.log('\nGAME P4 - player records: a client with no player ID plays normally and keeps no record');
+    const keysBeforeP4 = Object.keys(JSON.parse(fs.readFileSync(STATS_TMP, 'utf8'))).sort();
+    const P4 = new Client('NoId');
+    await P4.connect();
+    P4.send({ type: 'create', name: 'NoId' });
+    await P4.waitMsg(m => m.type === 'joined', 'host P4 joined');
+    P4.send({ type: 'startGame' });
+    await driveToHandEnd([P4]);
+    check('P4 hand plays out normally with no player ID anywhere', !!P4.state.lastHand && P4.state.lastHand.tricks.reduce((a, b) => a + b, 0) === 13, P4.state.lastHand && P4.state.lastHand.tricks);
+    if (P4.state.phase === 'handEnd') {
+      P4.send({ type: 'nextHand' });
+      await P4.waitFor(s => s.handNumber === 2, 'P4 next hand dealt');
+    }
+    await sleep(400);
+    check('P4: state carries no record and no career line without a player ID', P4.state.you.stats === null && P4.state.players[P4.state.you.seat].career === null, P4.state.you.stats);
+    const keysAfterP4 = Object.keys(JSON.parse(fs.readFileSync(STATS_TMP, 'utf8'))).sort();
+    check('P4: the stats file gained no record from the ID-less player', JSON.stringify(keysAfterP4) === JSON.stringify(keysBeforeP4), { before: keysBeforeP4, after: keysAfterP4 });
+    P4.close();
+
     // ============ EXPIRY: idle rooms are swept, connected rooms never are ============
     console.log('\nEXPIRY - idle room expiration under shortened windows');
     const XPORT = 3218;
     const XURL = `ws://127.0.0.1:${XPORT}`;
     const xserver = spawn('node', [path.join(__dirname, '..', 'server.js')], {
-      env: { ...process.env, PORT: String(XPORT), BOT_DELAY_MIN_MS: '15', BOT_DELAY_MAX_MS: '45', TRICK_PAUSE_MS: '50', ROOM_IDLE_LOBBY_MS: '2000', ROOM_IDLE_GAME_MS: '3500', ROOM_SWEEP_MS: '200' },
+      env: { ...process.env, PORT: String(XPORT), BOT_DELAY_MIN_MS: '15', BOT_DELAY_MAX_MS: '45', TRICK_PAUSE_MS: '50', ROOM_IDLE_LOBBY_MS: '2000', ROOM_IDLE_GAME_MS: '3500', ROOM_SWEEP_MS: '200', STATS_FILE: STATS_TMP + '.x' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     xserver.stderr.on('data', d => process.stderr.write('[xserver] ' + d));
@@ -1311,6 +1571,30 @@ async function main() {
       check('a disconnected in-progress game expires after the game window', X4b.errors.some(e => e.includes('Room not found')), X4b.errors);
       X4b.close();
     } finally { xserver.kill(); }
+
+    // ============ STATS RESTART: the record survives a server restart ============
+    console.log('\nSTATS RESTART - records reload from disk after the server restarts');
+    await sleep(800); // flush the debounced store write
+    const diskBeforeRestart = JSON.parse(fs.readFileSync(STATS_TMP, 'utf8'))['test-pat-0002'];
+    check('the record is on disk before the restart', !!diskBeforeRestart && diskBeforeRestart.gamesPlayed >= 2 && diskBeforeRestart.booksWon > 0, diskBeforeRestart);
+    server.kill();
+    await sleep(600);
+    const server2 = spawn('node', [path.join(__dirname, '..', 'server.js')], {
+      env: serverEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    server2.stderr.on('data', d => process.stderr.write('[server2] ' + d));
+    try {
+      await new Promise(res => server2.stdout.on('data', d => { if (String(d).includes('listening')) res(); }));
+      const P5 = new Client('Pat');
+      await P5.connect();
+      P5.send({ type: 'create', name: 'Pat', playerId: 'test-pat-0002' });
+      await P5.waitMsg(m => m.type === 'joined', 'P5 rejoined after restart');
+      await P5.waitFor(s => !!s.you.stats, 'P5 record rides on state after restart');
+      const stP5 = P5.state.you.stats;
+      check('the record survived the restart intact (games, wins, hands, books)', !!stP5 && stP5.gamesPlayed === diskBeforeRestart.gamesPlayed && stP5.gamesWon === diskBeforeRestart.gamesWon && stP5.handsPlayed === diskBeforeRestart.handsPlayed && stP5.booksWon === diskBeforeRestart.booksWon && stP5.name === 'Pat', { live: stP5, disk: diskBeforeRestart });
+      P5.close();
+    } finally { server2.kill(); }
   } finally {
     server.kill();
   }
