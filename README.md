@@ -258,6 +258,56 @@ game and there is no toggle for it; it is a candidate for a later
 version. (The Game Format picker above is about the finish line, not
 the table format.)
 
+## Multi-table play (My Tables)
+
+One player can hold seats in up to 5 rooms at once. The client runs a
+table manager: one WebSocket per room, each table keeping its own
+room state, chat log, and UI state. The My Tables bar across the top
+of the screen lists every joined table with its room code and a short
+status (Lobby, Bidding, Your bid, Kitty, Hand 3, the hand score at
+hand end), and tapping a chip switches the main view to that table.
+Switching is instant and lossless: no rejoin, no state reset, the
+game left behind keeps playing, and its state is current on return.
+
+When a background table reaches this player's bid turn, kitty turn,
+blind call, or play turn, its chip shows a pulsing YOUR TURN badge.
+The view never auto switches, and background moments never interrupt
+the active table: a Boston or a finished game on a background table
+updates only its chip, and a finished table shows Won or Lost until
+it is dismissed. The X on a chip leaves that table and frees its
+slot. Creating or joining a 6th table is refused in the client with
+"You are at 5 tables. Leave one to join another."
+
+Seats persist across a page reload: localStorage keeps a list of
+{code, token, name} entries under `tap-tables` (the old single
+tap-code/tap-token pair migrates into the list on first load), and on
+load the client rejoins every saved table with its token. A table
+whose rejoin fails (the room expired, started without you, or
+filled) is dropped from the list silently. Per table features (chat
+with the no table talk rule, reactions, renege call outs, kitty
+trades, blind bids, host controls) work on the active table exactly
+as in a single table session, and a player can be the host in one
+room and a guest in another. The server needed no changes for any of
+this: rooms, seats, and per seat tokens were already independent.
+
+## Room expiration
+
+Rooms expire when nobody is using them, to free server memory. The
+server tracks each room's last human activity: room create, join, any
+human message, and the last human disconnecting. Bot moves do not
+count (bots finish a hand after everyone leaves, and that is not
+somebody using the room). A room with at least one human currently
+connected NEVER expires: a parked background table on an open socket
+is in use, not idle, which is what makes multi-table play safe. With
+zero humans connected, a room in the lobby expires after 1 hour idle,
+and a game in progress or finished expires after 2 hours. A sweep
+runs every 5 minutes and deletes expired rooms. A join or rejoin
+against an expired code gets the same "Room not found. Check the
+code." error as a bad code, and the multi-table client drops such
+tables from its saved list silently. The windows and the sweep
+interval are env overridable (`ROOM_IDLE_LOBBY_MS`,
+`ROOM_IDLE_GAME_MS`, `ROOM_SWEEP_MS`) so tests can run them short.
+
 ## Animations
 
 All animation is CSS and JS inside the single client file. No CDN; the
@@ -376,7 +426,7 @@ bots.js            Bot bidding, card play, and kitty choices
 public/index.html  The entire phone client (no build step, no CDN)
 public/characters/ The four cast portraits (webp) for the seat medallions
 test/e2e-test.js   Unit checks plus scripted WebSocket games
-test/last-run.log  Latest test output (256 checks)
+test/last-run.log  Latest test output (290 checks)
 ```
 
 ## Test
@@ -432,8 +482,22 @@ plus Dealer's bot game played to a winner at 250 with all 54 cards
 circulating, and the Blind Bids interaction: a blind hand where the
 dealer's own team declared (the trade is skipped, the dealer never
 sees the kitty) and a blind hand where only the opposing team declared
-(the trade runs and the traded card lands). Latest verified
-result: **256 passed, 0 failed**, in two consecutive runs.
+(the trade runs and the traded card lands). Multi-table coverage:
+the pure client helpers extracted from the served page and unit
+tested (the 5 table cap, the your turn test for bid, kitty, play, and
+blind turns, the saved list upsert and removal with its own 5 entry
+cap, legacy single seat migration into the list, and the chip status
+text), one player holding seats in two rooms at once over two
+sockets with chat and a bid each proven to land in one room only,
+both seats reclaimed by token after a disconnect (the reload restore
+path), and a full game played to a winner on the background table
+while the other room was driven by hand. Room expiration coverage,
+against a second server spawned with shortened windows: a
+disconnected lobby room expiring and answering like a bad code, a
+disconnected in-progress game expiring on the longer game window, a
+room with a connected human never expiring past the window, and
+rejoins inside the window resetting the idle clock. Latest verified
+result: **290 passed, 0 failed**, in two consecutive runs.
 
 ## Deploy notes (not deployed)
 

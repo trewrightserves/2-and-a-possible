@@ -14,6 +14,18 @@ const PORT = parseInt(process.env.PORT || '3001', 10);
 const BOT_DELAY_MIN_MS = parseInt(process.env.BOT_DELAY_MIN_MS || '900', 10);
 const BOT_DELAY_MAX_MS = parseInt(process.env.BOT_DELAY_MAX_MS || '2200', 10);
 const TRICK_PAUSE_MS = parseInt(process.env.TRICK_PAUSE_MS || '1100', 10);
+// Room expiration: a room with at least one human connected never
+// expires (a parked background table on an open socket is in use, not
+// idle). With zero humans connected, a lobby room expires after
+// ROOM_IDLE_LOBBY_MS idle and an in-progress or finished game after
+// ROOM_IDLE_GAME_MS, counted from the room's last human activity
+// (create, join, any human message, or the last human disconnecting).
+// A periodic sweep deletes expired rooms; a join against an expired
+// code gets the same "Room not found" error as a bad code. All three
+// values are env overridable so tests can run with short windows.
+const ROOM_IDLE_LOBBY_MS = parseInt(process.env.ROOM_IDLE_LOBBY_MS || String(60 * 60 * 1000), 10);
+const ROOM_IDLE_GAME_MS = parseInt(process.env.ROOM_IDLE_GAME_MS || String(2 * 60 * 60 * 1000), 10);
+const ROOM_SWEEP_MS = parseInt(process.env.ROOM_SWEEP_MS || String(5 * 60 * 1000), 10);
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const rooms = new Map();
@@ -87,7 +99,7 @@ function makeRoom(host) {
     trick: [], tricksWon: [0, 0, 0, 0], spadesBroken: false,
     kitty: [], kittyCards: [], kittyWinnerIdx: null, kittyAfterBlind: false,
     lastHand: null, lastTrick: null, winnerTeam: null,
-    trickTimer: null, createdAt: Date.now(), emptySince: null,
+    trickTimer: null, createdAt: Date.now(), lastActivity: Date.now(),
     chatLog: [],
     // Renege Call Outs state for the current hand.
     handTricks: [],      // completed tricks with secret renege records
@@ -101,6 +113,8 @@ function makeRoom(host) {
   return room;
 }
 function teamOf(seat) { return seat % 2; }
+function connectedHumans(room) { return room.players.filter(p => !p.isBot && p.connected).length; }
+function touchRoom(room) { room.lastActivity = Date.now(); }
 // Legal card ids for the player whose turn it is, honoring the Renege
 // Call Outs toggle: with the toggle on and a trick already led, any card
 // in hand may be played (following suit is a table rule, not a server
@@ -505,6 +519,9 @@ function scoreHand(room) { applyHandScore(room); }
 
 // ---------- messages ----------
 function handleMessage(room, player, msg) {
+  // Human activity keeps the room alive; bot moves do not (bots finish
+  // a hand after everyone leaves, and that is not somebody using it).
+  if (!player.isBot) touchRoom(room);
   const seat = room.players.indexOf(player);
   switch (msg.type) {
     case 'setSettings': {
@@ -785,6 +802,7 @@ wss.on('connection', ws => {
         const target = rooms.get(String(msg.code || '').toUpperCase());
         if (!target) { ws.send(JSON.stringify({ type: 'error', message: 'Room not found. Check the code.' })); return; }
         room = target;
+        touchRoom(room);
         let seatPlayer = null;
         if (msg.token) seatPlayer = room.players.find(p => p.token === msg.token);
         if (!seatPlayer && msg.name) seatPlayer = room.players.find(p => !p.connected && !p.isBot && p.name.toLowerCase() === String(msg.name).toLowerCase());
@@ -814,21 +832,29 @@ wss.on('connection', ws => {
   ws.on('close', () => {
     if (room && player) {
       player.connected = false; player.ws = null;
-      if (!room.players.some(p => !p.isBot && p.connected)) room.emptySince = Date.now();
+      touchRoom(room);
       broadcast(room);
     }
   });
 });
 
 setInterval(() => { for (const client of wss.clients) { try { client.ping(); } catch {} } }, 30000);
-setInterval(() => {
+// Room expiration sweep: only rooms with zero humans connected can
+// expire, and only once their idle window has passed (lobby rooms get
+// ROOM_IDLE_LOBBY_MS, games in progress or finished get
+// ROOM_IDLE_GAME_MS, both counted from the last human activity).
+const sweepTimer = setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
-    if (room.emptySince && now - room.emptySince > 30 * 60 * 1000) {
+    if (connectedHumans(room) > 0) continue;
+    const limit = room.phase === 'lobby' ? ROOM_IDLE_LOBBY_MS : ROOM_IDLE_GAME_MS;
+    if (now - room.lastActivity >= limit) {
       if (room.trickTimer) clearTimeout(room.trickTimer);
+      for (const p of room.players) if (p._botTimer) clearTimeout(p._botTimer);
       rooms.delete(code);
     }
   }
-}, 60000);
+}, ROOM_SWEEP_MS);
+if (sweepTimer.unref) sweepTimer.unref();
 
 server.listen(PORT, () => { console.log(`2 and a Possible server listening on port ${PORT}`); });

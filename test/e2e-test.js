@@ -216,10 +216,10 @@ function unitTests() {
 }
 
 class Client {
-  constructor(name) { this.name = name; this.inbox = []; this.state = null; this.waiters = []; this.token = null; this.id = null; this.errors = []; }
+  constructor(name, url) { this.name = name; this.url = url || WSURL; this.inbox = []; this.state = null; this.waiters = []; this.token = null; this.id = null; this.errors = []; }
   connect() {
     return new Promise((resolve, reject) => {
-      this.ws = new WebSocket(WSURL);
+      this.ws = new WebSocket(this.url);
       this.ws.addEventListener('open', () => resolve());
       this.ws.addEventListener('error', () => reject(new Error('ws error ' + this.name)));
       this.ws.addEventListener('message', ev => {
@@ -392,6 +392,46 @@ async function main() {
   check('home page carries the Renege Call Outs toggle and panel', homeHtml.includes('id="rule-renege"') && homeHtml.includes('id="callout-panel"') && homeHtml.includes('id="btn-callout"'), homeHtml.length);
   check('home page carries the three way Kitty selector (Off, High Bidder, Dealer\u2019s)', homeHtml.includes('id="rule-kitty"') && homeHtml.includes('value="off"') && homeHtml.includes('value="highbidder"') && homeHtml.includes('value="dealer"') && homeHtml.includes("Kitty: Dealer's (2 cards)") && homeHtml.includes("Kitty: High Bidder (4 cards)"), homeHtml.length);
   check('How to Play describes both kitty modes and the blind skip rule', homeHtml.includes("Dealer's:</b>") && homeHtml.includes('the trade is skipped that hand') && homeHtml.includes('full 54'), homeHtml.length);
+  check('home page carries the My Tables bar, the your turn badge, and the 5 table cap copy', homeHtml.includes('id="tables-bar"') && homeHtml.includes('YOUR TURN') && homeHtml.includes('You are at 5 tables. Leave one to join another.') && homeHtml.includes('tap-tables') && homeHtml.includes('MAX_TABLES = 5'), homeHtml.length);
+  check('How to Play documents multi table play', homeHtml.includes('More than one table: My Tables') && homeHtml.includes('up to 5 tables at once'), homeHtml.length);
+
+  // ============ CLIENT: multi table pure helpers, extracted from the page ============
+  console.log('\nCLIENT - multi table pure helpers (extracted from the served page)');
+  const helperMatch = homeHtml.match(/\/\/ ---- multi-table pure helpers \(testable\) ----([\s\S]*?)\/\/ ---- end multi-table pure helpers ----/);
+  check('the multi table helper block ships in the client', !!helperMatch);
+  if (helperMatch) {
+    const H = new Function(helperMatch[1] + '\nreturn { MAX_TABLES, isMyTurn, canAddTable, upsertSavedTable, removeSavedTable, migrateSavedTables, tableStatusText };')();
+    check('the table cap is 5: four tables can add, five cannot', H.MAX_TABLES === 5 && H.canAddTable(0) === true && H.canAddTable(4) === true && H.canAddTable(5) === false);
+    const youAt = (seat, extra) => Object.assign({ seat, team: seat % 2, bid: null, blindDecision: 'none' }, extra || {});
+    check('your turn badge: your bid turn counts', H.isMyTurn({ phase: 'bidding', bidTurn: 2, you: youAt(2) }) === true);
+    check('your turn badge: another seat bidding does not count', H.isMyTurn({ phase: 'bidding', bidTurn: 1, you: youAt(2) }) === false);
+    check('your turn badge: a bid already placed does not count', H.isMyTurn({ phase: 'bidding', bidTurn: 2, you: youAt(2, { bid: { kind: 'num', value: 3 } }) }) === false);
+    check('your turn badge: the kitty seat counts', H.isMyTurn({ phase: 'kitty', kittyWinnerIdx: 3, you: youAt(3) }) === true && H.isMyTurn({ phase: 'kitty', kittyWinnerIdx: 1, you: youAt(3) }) === false);
+    check('your turn badge: your play counts', H.isMyTurn({ phase: 'playing', currentTurn: 0, you: youAt(0) }) === true && H.isMyTurn({ phase: 'playing', currentTurn: 1, you: youAt(0) }) === false);
+    check('your turn badge: a pending blind call counts', H.isMyTurn({ phase: 'blind', you: youAt(1, { blindDecision: 'pending' }) }) === true && H.isMyTurn({ phase: 'blind', you: youAt(1, { blindDecision: 'look' }) }) === false);
+    check('your turn badge: lobby, hand end, and no state never count', H.isMyTurn({ phase: 'lobby', you: youAt(0) }) === false && H.isMyTurn({ phase: 'handEnd', you: youAt(0) }) === false && H.isMyTurn(null) === false && H.isMyTurn({ phase: 'playing', currentTurn: 0 }) === false);
+    let saved = [];
+    saved = H.upsertSavedTable(saved, { code: 'AAAA', token: 't1', name: 'Pat' });
+    saved = H.upsertSavedTable(saved, { code: 'BBBB', token: 't2', name: 'Pat' });
+    check('saved list: one entry per room', saved.length === 2 && saved[0].code === 'AAAA' && saved[1].code === 'BBBB', saved);
+    saved = H.upsertSavedTable(saved, { code: 'AAAA', token: 't1new', name: 'Pat' });
+    check('saved list: rejoining a room refreshes its token instead of duplicating it', saved.length === 2 && saved.find(e => e.code === 'AAAA').token === 't1new', saved);
+    saved = H.removeSavedTable(saved, 'AAAA');
+    check('saved list: leaving a room removes its entry', saved.length === 1 && saved[0].code === 'BBBB', saved);
+    let big = [];
+    for (const cd of ['AAAA', 'BBBB', 'CCCC', 'DDDD', 'EEEE', 'FFFF']) big = H.upsertSavedTable(big, { code: cd, token: 't', name: 'Pat' });
+    check('saved list: the stored list itself is capped at 5 tables', big.length === 5 && !big.some(e => e.code === 'AAAA') && big.some(e => e.code === 'FFFF'), big.map(e => e.code));
+    const mig = H.migrateSavedTables(null, 'CCCC', 'tokC', 'Pat');
+    check('migration: the legacy single seat becomes a one table list', mig.length === 1 && mig[0].code === 'CCCC' && mig[0].token === 'tokC' && mig[0].name === 'Pat', mig);
+    const mig2 = H.migrateSavedTables([{ code: 'CCCC', token: 'newer', name: 'Pat' }], 'CCCC', 'tokC', 'Pat');
+    check('migration: a room already in the list is never duplicated by the legacy pair', mig2.length === 1 && mig2[0].token === 'newer', mig2);
+    const mig3 = H.migrateSavedTables([{ code: 'DDDD' }, { code: 'EEEE', token: 't', name: 'P' }, null], null, null, 'P');
+    check('migration: saved entries without a token are dropped', mig3.length === 1 && mig3[0].code === 'EEEE', mig3);
+    const mig4 = H.migrateSavedTables([], 'GGGG', null, 'Pat');
+    check('migration: a legacy code without its token migrates nothing', mig4.length === 0, mig4);
+    check('chip status: phases read short and the hand reads the hand number', H.tableStatusText(null) === 'Connecting' && H.tableStatusText({ phase: 'lobby' }) === 'Lobby' && H.tableStatusText({ phase: 'bidding', bidTurn: 0, you: youAt(1) }) === 'Bidding' && H.tableStatusText({ phase: 'bidding', bidTurn: 1, you: youAt(1) }) === 'Your bid' && H.tableStatusText({ phase: 'playing', currentTurn: 3, handNumber: 2, you: youAt(1) }) === 'Hand 2', H.tableStatusText({ phase: 'playing', currentTurn: 3, handNumber: 2, you: youAt(1) }));
+    check('chip status: hand end shows your score first, game over reads Won or Lost', H.tableStatusText({ phase: 'handEnd', handNumber: 2, scores: [120, 85], you: youAt(1) }) === 'Hand 2: 85 to 120' && H.tableStatusText({ phase: 'gameOver', winnerTeam: 0, you: youAt(2) }) === 'Won' && H.tableStatusText({ phase: 'gameOver', winnerTeam: 0, you: youAt(1) }) === 'Lost');
+  }
 
   try {
     // ============ GAME A: 4 humans, Nil and Possible, one full hand ============
@@ -1136,6 +1176,141 @@ async function main() {
         { kittyIds: caseB.dealerKittyView.kittyIds, traded: caseB.dealerKittyView.handIds[0], bidHand: caseB.dealerBidHand });
     }
     for (const c of NALL) c.close();
+
+    // ============ GAME O: multi table, one player seated in two rooms ============
+    console.log('\nGAME O - multi table: one player in two rooms at once, isolated state, background game completes');
+    const OH = new Client('OtherHost');
+    await OH.connect();
+    OH.send({ type: 'create', name: 'OtherHost' });
+    const joinedOB = await OH.waitMsg(m => m.type === 'joined', 'host O joined');
+    const oCodeB = joinedOB.code;
+    // The multi table player: one socket hosts room A, a second socket
+    // sits in room B. That is exactly what the browser table manager
+    // does: one WebSocket per room, one seat per socket.
+    const OMA = new Client('Multi'), OMB = new Client('Multi');
+    await OMA.connect(); await OMB.connect();
+    OMA.send({ type: 'create', name: 'Multi' });
+    const joinedOA = await OMA.waitMsg(m => m.type === 'joined', 'multi host A joined');
+    const oCodeA = joinedOA.code;
+    OMB.send({ type: 'join', code: oCodeB, name: 'Multi' });
+    const joinedOMB = await OMB.waitMsg(m => m.type === 'joined', 'multi guest B joined');
+    await OMA.waitFor(s => !!s.code, 'room A state arrives');
+    await OMB.waitFor(s => !!s.code, 'room B state arrives');
+    check('one player holds seats in two different rooms at once', oCodeA !== oCodeB && OMA.state.code === oCodeA && OMB.state.code === oCodeB, { oCodeA, oCodeB });
+    OMA.send({ type: 'chat', text: 'room A table talk only' });
+    await OMA.waitFor(s => (s.chat || []).some(e => e.text === 'room A table talk only'), 'room A chat lands in room A');
+    await sleep(300);
+    check('chat stays inside its own room (nothing leaks into room B)', !(OMB.state.chat || []).some(e => e.text === 'room A table talk only'), (OMB.state.chat || []).length);
+    // Reload restore: both sockets drop, and both seats come back by
+    // token, exactly how the browser restores its saved table list.
+    const oTokenA = joinedOA.token, oTokenB = joinedOMB.token, oIdA = joinedOA.playerId, oIdB = joinedOMB.playerId;
+    OMA.close(); OMB.close();
+    await sleep(300);
+    const OMA2 = new Client('Multi'), OMB2 = new Client('Multi');
+    await OMA2.connect(); await OMB2.connect();
+    OMA2.send({ type: 'join', code: oCodeA, name: 'Multi', token: oTokenA });
+    const reOA = await OMA2.waitMsg(m => m.type === 'joined', 'multi rejoins room A');
+    OMB2.send({ type: 'join', code: oCodeB, name: 'Multi', token: oTokenB });
+    const reOB = await OMB2.waitMsg(m => m.type === 'joined', 'multi rejoins room B');
+    check('reload restore reclaims both seats by token, one per room', reOA.rejoined === true && reOA.playerId === oIdA && reOB.rejoined === true && reOB.playerId === oIdB, { a: reOA.rejoined, b: reOB.rejoined });
+    // Room B becomes the background table: it plays a full game to a
+    // winner while room A is the active table, driven by hand.
+    OH.send({ type: 'setSettings', settings: { targetScore: 250 } });
+    await OH.waitFor(s => s.settings.targetScore === 250, 'room B target set to 250');
+    const tenRestartO = makeTenRestarter(OH);
+    const stopOH = autoplay(OH, { bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }), onPhase: tenRestartO });
+    OH.send({ type: 'startGame' });
+    OMA2.send({ type: 'startGame' });
+    // Room B stalls at the multi player's first bid (bots bid after
+    // her, the host bids later in the order), so at this moment her
+    // room B seat provably has no bid. She bids in room A only.
+    await OMA2.waitFor(s => s.phase === 'bidding' && s.bidTurn === s.you.seat, 'room A reaches the multi player bid');
+    OMA2.send({ type: 'bid', bidKind: 'num', bidValue: 4 });
+    await OMA2.waitFor(s => !!s.you.bid, 'room A records the bid');
+    check('acting in room A lands only in room A (room B shows no bid from the same player)', OMB2.state.you.bid === null && OMB2.state.code === oCodeB && OMB2.state.bidTurn === OMB2.state.you.seat, { bBid: OMB2.state.you.bid, bTurn: OMB2.state.bidTurn });
+    const stopOMB = autoplay(OMB2, { bid: () => ({ type: 'bid', bidKind: 'num', bidValue: 3 }) });
+    await driveToHandEnd([OMA2]);
+    check('room A hand completes on its own: 13 tricks, still room A', !!OMA2.state.lastHand && OMA2.state.lastHand.tricks.reduce((a, b) => a + b, 0) === 13 && OMA2.state.code === oCodeA, OMA2.state.lastHand && OMA2.state.lastHand.tricks);
+    check('room B was live and playing while room A was being driven by hand', OMB2.inbox.some(m => m.type === 'state' && m.code === oCodeB && m.phase === 'playing'), OMB2.state && OMB2.state.phase);
+    await OH.waitFor(s => s.phase === 'gameOver' && s.gameOverReason !== 'tenOnFirst', 'background room B plays to a winner', 420000);
+    stopOH(); stopOMB();
+    check('the background table completed a full game while the player was active elsewhere', (OH.state.winnerTeam === 0 || OH.state.winnerTeam === 1) && OH.state.handNumber >= 2 && OMB2.state.phase === 'gameOver' && OMB2.state.code === oCodeB, { winner: OH.state.winnerTeam, hands: OH.state.handNumber, bPhase: OMB2.state.phase });
+    check('room B finishing never touched room A: still its own hand 1 result', OMA2.state.code === oCodeA && !!OMA2.state.lastHand && OMA2.state.lastHand.handNumber === 1, { aPhase: OMA2.state.phase, aHand: OMA2.state.lastHand && OMA2.state.lastHand.handNumber });
+    OH.close(); OMA2.close(); OMB2.close();
+
+    // ============ EXPIRY: idle rooms are swept, connected rooms never are ============
+    console.log('\nEXPIRY - idle room expiration under shortened windows');
+    const XPORT = 3218;
+    const XURL = `ws://127.0.0.1:${XPORT}`;
+    const xserver = spawn('node', [path.join(__dirname, '..', 'server.js')], {
+      env: { ...process.env, PORT: String(XPORT), BOT_DELAY_MIN_MS: '15', BOT_DELAY_MAX_MS: '45', TRICK_PAUSE_MS: '50', ROOM_IDLE_LOBBY_MS: '2000', ROOM_IDLE_GAME_MS: '3500', ROOM_SWEEP_MS: '200' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    xserver.stderr.on('data', d => process.stderr.write('[xserver] ' + d));
+    await new Promise(res => xserver.stdout.on('data', d => { if (String(d).includes('listening')) res(); }));
+    try {
+      // A lobby room with nobody connected expires after the lobby window.
+      const X1 = new Client('XOne', XURL);
+      await X1.connect();
+      X1.send({ type: 'create', name: 'XOne' });
+      const xJoined1 = await X1.waitMsg(m => m.type === 'joined', 'expiry host 1 joined');
+      X1.close();
+      await sleep(3200); // lobby window 2000 + sweep 200 + margin
+      const X1b = new Client('XOne', XURL);
+      await X1b.connect();
+      X1b.send({ type: 'join', code: xJoined1.code, name: 'XOne', token: xJoined1.token });
+      await X1b.waitMsg(m => m.type === 'error', 'expired lobby room refuses the rejoin');
+      check('a disconnected lobby room expires and its code answers like a bad code', X1b.errors.some(e => e.includes('Room not found')), X1b.errors);
+      X1b.close();
+      // A room with a human connected never expires, even in the lobby.
+      const X2 = new Client('XTwo', XURL);
+      await X2.connect();
+      X2.send({ type: 'create', name: 'XTwo' });
+      const xJoined2 = await X2.waitMsg(m => m.type === 'joined', 'expiry host 2 joined');
+      await sleep(3200); // well past the lobby window, socket open the whole time
+      const X2b = new Client('XGuest', XURL);
+      await X2b.connect();
+      X2b.send({ type: 'join', code: xJoined2.code, name: 'XGuest' });
+      await X2b.waitMsg(m => m.type === 'joined', 'guest joins the still living room');
+      check('a room with a connected human does not expire past the window', !!X2b.joined && X2b.errors.length === 0, X2b.errors);
+      X2.close(); X2b.close();
+      // Activity resets the idle clock: leave and come back inside the
+      // window, and the room outlives its original deadline.
+      const X3 = new Client('XThree', XURL);
+      await X3.connect();
+      X3.send({ type: 'create', name: 'XThree' });
+      const xJoined3 = await X3.waitMsg(m => m.type === 'joined', 'expiry host 3 joined');
+      X3.close();
+      await sleep(1300); // inside the 2000 lobby window
+      const X3b = new Client('XThree', XURL);
+      await X3b.connect();
+      X3b.send({ type: 'join', code: xJoined3.code, name: 'XThree', token: xJoined3.token });
+      const xRe3 = await X3b.waitMsg(m => m.type === 'joined', 'first rejoin inside the window');
+      check('a rejoin inside the window reclaims the seat', xRe3.rejoined === true, xRe3);
+      X3b.close();
+      await sleep(1300); // 2600 since the first disconnect, 1300 since the last activity
+      const X3c = new Client('XThree', XURL);
+      await X3c.connect();
+      X3c.send({ type: 'join', code: xJoined3.code, name: 'XThree', token: xJoined3.token });
+      const xRe3c = await X3c.waitMsg(m => m.type === 'joined', 'second rejoin still lands');
+      check('an active room (joins flowing) does not expire on the original deadline', xRe3c.rejoined === true, xRe3c);
+      X3c.close();
+      // An in-progress game with nobody connected expires after the game window.
+      const X4 = new Client('XFour', XURL);
+      await X4.connect();
+      X4.send({ type: 'create', name: 'XFour' });
+      const xJoined4 = await X4.waitMsg(m => m.type === 'joined', 'expiry host 4 joined');
+      X4.send({ type: 'startGame' });
+      await X4.waitFor(s => s.phase === 'bidding' || s.phase === 'playing', 'expiry game under way');
+      X4.close();
+      await sleep(5200); // game window 3500 + sweep + margin
+      const X4b = new Client('XFour', XURL);
+      await X4b.connect();
+      X4b.send({ type: 'join', code: xJoined4.code, name: 'XFour', token: xJoined4.token });
+      await X4b.waitMsg(m => m.type === 'error', 'expired game room refuses the rejoin');
+      check('a disconnected in-progress game expires after the game window', X4b.errors.some(e => e.includes('Room not found')), X4b.errors);
+      X4b.close();
+    } finally { xserver.kill(); }
   } finally {
     server.kill();
   }

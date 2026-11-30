@@ -229,6 +229,19 @@
   .embers i:nth-child(4) { left:78%; animation-delay:.3s; animation-duration:1.7s; }
   .embers i:nth-child(5) { left:33%; animation-delay:1.4s; animation-duration:2s; }
   @keyframes emberRise { 0% { transform:translate(0,0) scale(1); opacity:0; } 14% { opacity:1; } 100% { transform:translate(7px,-56px) scale(.35); opacity:0; } }
+  /* ---- my tables bar ---- */
+  #tables-bar { display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px; align-items:stretch; }
+  .table-chip { display:flex; align-items:center; gap:2px; background:#082b20; border:2px solid #1d6a4f; border-radius:12px; padding:3px 5px; flex:0 0 auto; }
+  .table-chip.active { border-color:#f5b921; box-shadow:0 0 10px rgba(245,185,33,.35); }
+  .table-chip.won { border-color:#7be495; }
+  .table-chip.lost { border-color:#ff5a4e; }
+  .chip-main { display:flex; flex-direction:column; align-items:flex-start; width:auto; margin:0; padding:3px 6px; background:none; border:none; color:#f7f3e8; }
+  .chip-code { font-weight:800; letter-spacing:.18em; color:#ffd968; font-size:14px; line-height:1.15; }
+  .chip-status { font-size:11px; color:#9fc5b2; line-height:1.15; }
+  .chip-badge { background:#ff3b30; color:#fff; font-size:10px; font-weight:800; border-radius:20px; padding:2px 7px; letter-spacing:.05em; white-space:nowrap; animation:turnPulse 1s ease-in-out infinite; }
+  @keyframes turnPulse { 0%, 100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.13); opacity:.72; } }
+  .chip-x { width:auto; margin:0; padding:3px 8px; font-size:15px; background:none; border:none; color:#9fc5b2; }
+  .chip-add { width:auto; flex:0 0 auto; margin:0; padding:8px 12px; font-size:14px; background:#0d0d0d; color:#f5b921; border:2px solid #f5b921; border-radius:12px; }
 </style>
 </head>
 <body>
@@ -236,15 +249,18 @@
   <p class="suite">The We All Gone Eat Game Suite</p>
   <h1>2 and a Possible</h1>
   <p class="tag">Spades, the way the table talks it.</p>
+  <div id="tables-bar" class="hidden"></div>
 
   <!-- HOME -->
   <div id="screen-home">
+    <button id="btn-back-table" class="secondary hidden">Back to Your Table</button>
     <div class="card-panel">
       <input type="text" id="name-input" placeholder="Your name" maxlength="20">
       <button id="btn-create">Create a Room</button>
       <input type="text" id="code-input" class="code" placeholder="CODE" maxlength="4">
       <button id="btn-join" class="secondary">Join Room</button>
       <p class="muted">Four players, partners across the table. Short a player or three? Bots fill the empty seats.</p>
+      <p class="muted">Playing in more than one room? You can hold seats at up to 5 tables at once and switch between them in the My Tables bar up top.</p>
     </div>
     <div class="card-panel" id="cast-panel">
       <p style="margin:0 0 10px"><b>Your table</b> <span class="muted">the cast is seated and ready</span></p>
@@ -283,6 +299,8 @@
       <p>Turn it on and following suit goes on the honor system: the game will let a player play off suit even while holding the led suit, just like a real table. If you think somebody reneged, use the Call Out Renege panel: pick the book it happened on and the card that player played in it. One call per team per hand, and you can only accuse an opponent. If the call is proven, the reneging team loses 3 books for the hand. If the call is wrong, your team loses 3 books. The lost books come off before bids are judged, before a Boston is counted, and before the 10 on the first hand win is checked, so a call out can set a team or save one. Bots never renege.</p>
       <h3>Chat and reactions</h3>
       <p>The table has a chat drawer, and it follows one hard rule: no table talk that can touch strategy. Free text chat is open in the lobby, between hands, and after the game. While a hand is being bid or played, text chat is closed by the server itself. At the table you get reactions instead: a fixed set of animated emoji that say nothing about cards, suits, or bids. Tap one and it floats over your seat for the whole table.</p>
+      <h3>More than one table: My Tables</h3>
+      <p>You can sit at up to 5 tables at once. The My Tables bar across the top lists every room you are in: its code, what is happening there, and a pulsing YOUR TURN badge when a table in the background is waiting on your bid, your kitty trade, or your play. Tap a table in the bar to switch to it. Switching never costs you a game: the table you left keeps playing, and its cards and score are right where you left them when you come back. Tap + Table in the bar to create or join another room. The X on a table leaves it and frees the slot. A finished table shows Won or Lost until you dismiss it with that same X. If the page reloads, your tables come back with it: this device remembers every seat you hold, up to the 5 table limit.</p>
       <h3>Format</h3>
       <p>V1 plays Partners format: seats 1 and 3 against seats 2 and 4. Bots fill any empty seat when the host starts the game, so one person can play a full table solo.</p>
     </div>
@@ -387,14 +405,67 @@
 
 <script>
 'use strict';
-let ws = null, state = null, myId = null, kittyPicks = new Set();
+let state = null, myId = null, kittyPicks = new Set();
+// Multi table manager state: every joined room gets a Table (its own
+// WebSocket, state, and UI state). The globals the renderers read
+// (state, myId, kittyPicks, and the chat, call out, and animation
+// variables further down) always mirror the ACTIVE table; switching
+// tables stashes them into the old table and loads the new one's.
+let activeTable = null, showHome = false;
+const tables = [];
 const $ = id => document.getElementById(id);
 const SUIT_SYM = { S: '♠', H: '♥', D: '♦', C: '♣', J: '★' };
 const RANK_TXT = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 
+// ---- multi-table pure helpers (testable) ----
+// Pure functions for the My Tables bar: no DOM, no storage, no socket.
+// The e2e suite extracts this block from the served page and unit tests
+// it directly (the cap, the your turn badge, the saved list, migration).
+const MAX_TABLES = 5;
+function isMyTurn(s) {
+  if (!s || !s.you) return false;
+  if (s.phase === 'blind') return s.you.blindDecision === 'pending';
+  if (s.phase === 'bidding') return s.bidTurn === s.you.seat && !s.you.bid;
+  if (s.phase === 'kitty') return s.kittyWinnerIdx === s.you.seat;
+  if (s.phase === 'playing') return s.currentTurn === s.you.seat;
+  return false;
+}
+function canAddTable(count) { return count < MAX_TABLES; }
+function upsertSavedTable(list, entry) {
+  const out = (Array.isArray(list) ? list : []).filter(e => e && e.code !== entry.code);
+  out.push({ code: entry.code, token: entry.token, name: entry.name });
+  return out.slice(-MAX_TABLES);
+}
+function removeSavedTable(list, code) {
+  return (Array.isArray(list) ? list : []).filter(e => e && e.code !== code);
+}
+function migrateSavedTables(raw, legacyCode, legacyToken, legacyName) {
+  const list = (Array.isArray(raw) ? raw : []).filter(e => e && e.code && e.token)
+    .map(e => ({ code: e.code, token: e.token, name: e.name || 'Player' }));
+  if (legacyCode && legacyToken && !list.some(e => e.code === legacyCode)) {
+    list.push({ code: legacyCode, token: legacyToken, name: legacyName || 'Player' });
+  }
+  return list.slice(0, MAX_TABLES);
+}
+function tableStatusText(s) {
+  if (!s) return 'Connecting';
+  const me = s.you || {};
+  switch (s.phase) {
+    case 'lobby': return 'Lobby';
+    case 'blind': return me.blindDecision === 'pending' ? 'Blind call' : 'Blind window';
+    case 'bidding': return s.bidTurn === me.seat ? 'Your bid' : 'Bidding';
+    case 'kitty': return s.kittyWinnerIdx === me.seat ? 'Kitty: yours' : 'Kitty';
+    case 'playing': return s.currentTurn === me.seat ? 'Your play' : `Hand ${s.handNumber}`;
+    case 'handEnd': return `Hand ${s.handNumber}: ${s.scores[me.team]} to ${s.scores[1 - me.team]}`;
+    case 'gameOver': return s.winnerTeam === me.team ? 'Won' : 'Lost';
+    default: return String(s.phase || '');
+  }
+}
+// ---- end multi-table pure helpers ----
+
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3400); }
-function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function send(obj) { const t = activeTable; if (t && t.ws && t.ws.readyState === 1) t.ws.send(JSON.stringify(obj)); }
 
 function cardHTML(card, opts) {
   opts = opts || {};
@@ -490,40 +561,194 @@ function tableHTML(seats, plays) {
   return `<div class="table-felt"><div class="axis axis-v"></div><div class="axis axis-h"></div><div class="trick-center">${card('top')}${card('left')}${card('right')}${card('bottom')}</div>${seat('top')}${seat('left')}${seat('right')}${seat('bottom')}</div>`;
 }
 
-function connect(then) {
+// ---- table manager ----
+// One Table per room: its own WebSocket, latest state, chat counter,
+// kitty picks, call out selection, and animation keys. Only the active
+// table renders the full table view; background tables keep receiving
+// state and update their chip in the My Tables bar.
+function stashUi(t) {
+  t.kittyPicks = kittyPicks;
+  t.coSel = coSel;
+  t.seenChatCount = seenChatCount;
+  t.anim = { prevSpadesBroken, prevTrickStamp, bostonShownFor, tenShownKey, shakeShownFor };
+}
+function loadUi(t) {
+  kittyPicks = t.kittyPicks;
+  coSel = t.coSel;
+  seenChatCount = t.seenChatCount;
+  prevSpadesBroken = t.anim.prevSpadesBroken;
+  prevTrickStamp = t.anim.prevTrickStamp;
+  bostonShownFor = t.anim.bostonShownFor;
+  tenShownKey = t.anim.tenShownKey;
+  shakeShownFor = t.anim.shakeShownFor;
+}
+function setActive(t) {
+  if (activeTable && activeTable !== t) stashUi(activeTable);
+  activeTable = t;
+  if (t) { loadUi(t); state = t.state; myId = t.playerId; }
+  else { state = null; myId = null; }
+  showHome = false;
+  render();
+}
+// A background table keeps its animation keys current without showing
+// anything, so switching to it later never replays a stale CUT callout
+// or Boston celebration for a moment that already passed.
+function noteBackground(t, s) {
+  const a = t.anim;
+  if (s.lastTrick) a.prevTrickStamp = `${s.handNumber}:${(s.tricksWon || []).reduce((x, y) => x + y, 0)}:${s.lastTrick.winnerSeat}`;
+  a.prevSpadesBroken = !!s.spadesBroken;
+  if (s.lastHand && s.lastHand.bostonTeam !== null && s.lastHand.bostonTeam !== undefined) a.bostonShownFor = s.lastHand.handNumber;
+  if (s.phase === 'gameOver' && s.gameOverReason === 'tenOnFirst') a.tenShownKey = `${s.code}:${s.handNumber}:${s.winnerTeam}`;
+  if ((s.phase === 'handEnd' || s.phase === 'gameOver') && s.lastHand) a.shakeShownFor = s.lastHand.handNumber;
+}
+// Saved tables: localStorage holds a LIST of seats ({code, token,
+// name}) under tap-tables. The legacy single pair (tap-code, tap-token)
+// migrates into the list on load.
+function loadSavedTables() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem('tap-tables') || 'null'); } catch { raw = null; }
+  return migrateSavedTables(raw, localStorage.getItem('tap-code'), localStorage.getItem('tap-token'), localStorage.getItem('tap-name') || 'Player');
+}
+function persistSaved() {
+  const list = tables.filter(t => t.code && t.token).map(t => ({ code: t.code, token: t.token, name: t.name }));
+  try { localStorage.setItem('tap-tables', JSON.stringify(list.slice(0, MAX_TABLES))); } catch {}
+}
+function dropTable(t) {
+  if (t.dropped) return;
+  t.dropped = true;
+  const i = tables.indexOf(t);
+  if (i >= 0) tables.splice(i, 1);
+  try { if (t.ws) t.ws.close(); } catch {}
+  persistSaved();
+  if (t === activeTable) {
+    activeTable = null; state = null; myId = null;
+    if (tables.length) setActive(tables[tables.length - 1]);
+    else { showHome = true; render(); }
+  } else renderTablesBar();
+}
+function leaveTable(t) { t.leftByUser = true; dropTable(t); }
+function openTable(opts) {
+  const t = {
+    code: opts.code || null, token: opts.token || null, name: opts.name || 'Player',
+    ws: null, state: null, playerId: null, joined: false, leftByUser: false, dropped: false, dead: false,
+    kittyPicks: new Set(), coSel: { seat: null, n: null }, seenChatCount: 0,
+    anim: { prevSpadesBroken: false, prevTrickStamp: '', bostonShownFor: -1, tenShownKey: '', shakeShownFor: -1 },
+    settle: null,
+  };
+  tables.push(t);
+  renderTablesBar();
+  const done = new Promise(res => { t.settle = res; });
+  const settle = ok => { if (t.settle) { const s = t.settle; t.settle = null; s(ok); } };
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}`);
-  ws.addEventListener('open', then);
+  const ws = new WebSocket(`${proto}//${location.host}`);
+  t.ws = ws;
+  ws.addEventListener('open', () => {
+    if (opts.create) ws.send(JSON.stringify({ type: 'create', name: t.name }));
+    else ws.send(JSON.stringify({ type: 'join', code: t.code, name: t.name, token: t.token }));
+  });
   ws.addEventListener('message', ev => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'joined') {
-      myId = msg.playerId;
-      localStorage.setItem('tap-name', $('name-input').value || '');
-      localStorage.setItem('tap-code', msg.code);
-      localStorage.setItem('tap-token', msg.token);
+      t.joined = true;
+      t.code = msg.code; t.playerId = msg.playerId; t.token = msg.token;
+      localStorage.setItem('tap-name', t.name);
+      persistSaved();
+      if (!opts.restore || !activeTable) setActive(t);
+      else renderTablesBar();
+      settle(true);
+      return;
     }
-    if (msg.type === 'state') { state = msg; render(); }
-    if (msg.type === 'reactionFx') floatReaction(msg);
+    if (msg.type === 'state') {
+      t.state = msg;
+      if (t === activeTable) { state = msg; render(); }
+      else { noteBackground(t, msg); renderTablesBar(); }
+      return;
+    }
+    if (msg.type === 'reactionFx') { if (t === activeTable && !showHome) floatReaction(msg); return; }
     if (msg.type === 'callOutResult') {
-      showCallout(msg.proven ? 'renege' : 'falseacc', msg.proven ? 'RENEGE PROVEN' : 'FALSE ACCUSATION',
-        msg.proven
-          ? `${msg.accuserName} called it: ${msg.accusedName} reneged on book ${msg.trickN}, holding the ${msg.heldCardLabel || 'led suit'}. Their team loses ${msg.penaltyBooks} books.`
-          : `${msg.accuserName} called ${msg.accusedName} on book ${msg.trickN} and it does not hold up. The accusing team loses ${msg.penaltyBooks} books.`);
+      if (t === activeTable && !showHome) {
+        showCallout(msg.proven ? 'renege' : 'falseacc', msg.proven ? 'RENEGE PROVEN' : 'FALSE ACCUSATION',
+          msg.proven
+            ? `${msg.accuserName} called it: ${msg.accusedName} reneged on book ${msg.trickN}, holding the ${msg.heldCardLabel || 'led suit'}. Their team loses ${msg.penaltyBooks} books.`
+            : `${msg.accuserName} called ${msg.accusedName} on book ${msg.trickN} and it does not hold up. The accusing team loses ${msg.penaltyBooks} books.`);
+      }
+      return;
     }
-    if (msg.type === 'error') toast(msg.message);
+    if (msg.type === 'error') {
+      if (!t.joined) {
+        // The join or restore failed (room gone, game already started,
+        // room full). A failed restore drops silently; a failed manual
+        // join tells the player why.
+        dropTable(t);
+        if (!opts.restore) toast(msg.message);
+        settle(false);
+      } else if (t === activeTable) toast(msg.message);
+      return;
+    }
   });
-  ws.addEventListener('close', () => setTimeout(() => { if (state) toast('Connection dropped. Reopen the page to rejoin your seat.'); }, 400));
+  ws.addEventListener('close', () => {
+    if (t.leftByUser || t.dropped) return;
+    if (!t.joined) {
+      dropTable(t);
+      if (!opts.restore) toast('That table could not be reached. Try again.');
+      settle(false);
+      return;
+    }
+    t.dead = true;
+    if (t === activeTable) setTimeout(() => { if (t.dead && !t.dropped) toast('Connection dropped. Reopen the page to rejoin your seat.'); }, 400);
+    renderTablesBar();
+  });
+  if (opts.restore) {
+    setTimeout(() => { if (!t.joined && !t.dropped) { dropTable(t); settle(false); } }, 60000);
+  }
+  return done;
+}
+function renderTablesBar() {
+  const bar = $('tables-bar');
+  if (!tables.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+  bar.classList.remove('hidden');
+  bar.innerHTML = tables.map((t, i) => {
+    const s = t.state;
+    const over = !!s && s.phase === 'gameOver';
+    const won = over && s.winnerTeam === (s.you || {}).team;
+    const myTurn = t !== activeTable && isMyTurn(s);
+    return `<div class="table-chip${t === activeTable ? ' active' : ''}${over ? (won ? ' won' : ' lost') : ''}">
+      <button class="chip-main" data-switch="${i}"><span class="chip-code">${esc(t.code || '....')}</span><span class="chip-status">${esc(t.dead ? 'Dropped' : tableStatusText(s))}</span></button>
+      ${myTurn ? '<span class="chip-badge">YOUR TURN</span>' : ''}
+      <button class="chip-x" data-leave="${i}" title="Leave table" aria-label="Leave table">×</button>
+    </div>`;
+  }).join('') + '<button class="chip-add" id="chip-add">+ Table</button>';
+  for (const b of bar.querySelectorAll('[data-switch]')) b.addEventListener('click', () => { const t = tables[Number(b.dataset.switch)]; if (t) setActive(t); });
+  for (const b of bar.querySelectorAll('[data-leave]')) b.addEventListener('click', () => { const t = tables[Number(b.dataset.leave)]; if (t) leaveTable(t); });
+  $('chip-add').addEventListener('click', () => {
+    if (!canAddTable(tables.length)) return toast('You are at 5 tables. Leave one to join another.');
+    showHome = true;
+    render();
+  });
+}
+// Restore every saved table by rejoining with its token, in list
+// order. A table whose room is gone is dropped from the list silently.
+async function restoreTables() {
+  const saved = loadSavedTables();
+  for (const entry of saved) {
+    if (tables.length >= MAX_TABLES) break;
+    await openTable({ code: entry.code, token: entry.token, name: entry.name, restore: true });
+  }
+  render();
 }
 
 function render() {
-  if (!state) return;
-  const inGame = ['blind', 'bidding', 'kitty', 'playing', 'handEnd', 'gameOver'].includes(state.phase);
-  $('screen-home').classList.toggle('hidden', state.phase !== 'home');
-  $('screen-lobby').classList.toggle('hidden', state.phase !== 'lobby');
-  $('screen-game').classList.toggle('hidden', !inGame);
-  $('chat-pill').classList.toggle('hidden', false);
+  renderTablesBar();
+  const s = state;
+  const inGame = !!s && ['blind', 'bidding', 'kitty', 'playing', 'handEnd', 'gameOver'].includes(s.phase);
+  $('screen-home').classList.toggle('hidden', !(showHome || !s));
+  $('screen-lobby').classList.toggle('hidden', !!(!s || showHome || s.phase !== 'lobby'));
+  $('screen-game').classList.toggle('hidden', !!(!s || showHome || !inGame));
+  $('btn-back-table').classList.toggle('hidden', !(showHome && activeTable));
+  $('chat-pill').classList.toggle('hidden', !activeTable);
+  if (!s || showHome) return;
   renderChat();
-  if (state.phase === 'lobby') renderLobby();
+  if (s.phase === 'lobby') renderLobby();
   if (inGame) renderGame();
 }
 
@@ -889,17 +1114,21 @@ function renderGame() {
 $('name-input').value = localStorage.getItem('tap-name') || '';
 $('btn-howto').addEventListener('click', () => $('howto').classList.toggle('hidden'));
 $('btn-create').addEventListener('click', () => {
+  if (!canAddTable(tables.length)) return toast('You are at 5 tables. Leave one to join another.');
   const name = $('name-input').value.trim() || 'Player';
-  connect(() => send({ type: 'create', name }));
+  openTable({ create: true, name });
 });
 $('btn-join').addEventListener('click', () => {
   const name = $('name-input').value.trim() || 'Player';
   const code = $('code-input').value.trim().toUpperCase();
   if (code.length !== 4) return toast('Enter the 4 letter room code.');
-  const savedCode = localStorage.getItem('tap-code');
-  const token = savedCode === code ? localStorage.getItem('tap-token') : null;
-  connect(() => send({ type: 'join', code, name, token }));
+  const existing = tables.find(t => t.code === code);
+  if (existing) { setActive(existing); return; }
+  if (!canAddTable(tables.length)) return toast('You are at 5 tables. Leave one to join another.');
+  const saved = loadSavedTables().find(e => e.code === code);
+  openTable({ code, name, token: saved ? saved.token : null });
 });
+$('btn-back-table').addEventListener('click', () => { showHome = false; render(); });
 for (const [id, fn] of [['rule-jjdd', () => ({ jjdd: $('rule-jjdd').checked })], ['rule-firsthand', () => ({ firstHandBidsItself: $('rule-firsthand').checked })], ['rule-blind', () => ({ blindBids: $('rule-blind').checked })], ['rule-renege', () => ({ renegeCallOuts: $('rule-renege').checked })]]) {
   $(id).addEventListener('change', () => send({ type: 'setSettings', settings: fn() }));
 }
@@ -921,6 +1150,10 @@ $('btn-kitty').addEventListener('click', () => {
 });
 $('btn-nexthand').addEventListener('click', () => send({ type: 'nextHand' }));
 $('btn-playagain').addEventListener('click', () => send({ type: 'playAgain' }));
+
+// Restore saved tables on load (skipped for the demo preview hooks,
+// which draw on the home screen and never touch a live game).
+if (!new URLSearchParams(location.search).has('demo')) restoreTables();
 
 // ---- celebration preview hooks (screenshots and graphics review) ----
 // ?demo=cut     a sample trick where a spade cuts in, with the CUT callout
