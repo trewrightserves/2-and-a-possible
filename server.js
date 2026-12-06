@@ -32,6 +32,7 @@ const STATS_FILE = process.env.STATS_FILE || path.join(__dirname, 'stats.json');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const rooms = new Map();
+const activity = require('./activity-stats')(process.env.ACTIVITY_STATS_FILE || path.join(__dirname, 'data', 'stats.json'));
 
 // ---------- player records ----------
 // Career stats for human players, keyed by a player ID the client
@@ -150,6 +151,7 @@ function makeBot(room) {
   if (!name) name = `Bot Cousin ${room.players.filter(p => p.isBot).length + 1}`;
   const botCount = room.players.filter(p => p.isBot).length;
   const bot = makePlayer(name);
+  activity.count('botSeats');
   bot.isBot = true;
   bot.personality = BOTS.PERSONALITY_ORDER[botCount % BOTS.PERSONALITY_ORDER.length];
   bot.connected = true;
@@ -181,6 +183,7 @@ function makeRoom(host) {
     statsGameCounted: false, // career game stats for the current game are final
   };
   rooms.set(room.code, room);
+  activity.count('rooms');
   return room;
 }
 function teamOf(seat) { return seat % 2; }
@@ -353,6 +356,7 @@ function bidMsg(bid) {
 
 // ---------- hand flow ----------
 function startGame(room) {
+  activity.count('gamesStarted');
   room.scores = [0, 0]; room.bags = [0, 0];
   room.roundsWon = [0, 0]; room.gameOverReason = null;
   room.handNumber = 0; room.dealerIdx = 0; room.winnerTeam = null; room.lastHand = null;
@@ -657,6 +661,7 @@ function finalizeHandStats(room) {
 function finalizeGameStats(room) {
   if (room.statsGameCounted) return;
   room.statsGameCounted = true;
+  activity.count('gamesCompleted');
   let changed = false;
   room.players.forEach((p, seat) => {
     const rec = statsRecordFor(p);
@@ -913,6 +918,15 @@ function handleMessage(room, player, msg) {
 // ---------- HTTP ----------
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/stats') {
+    const key = process.env.STATS_KEY;
+    if (req.method !== 'GET' || !key || url.searchParams.get('key') !== key) {
+      res.writeHead(404, { 'Cache-Control': 'no-store' });
+      return res.end('not found');
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    return res.end(activity.html(rooms.size));
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
@@ -940,6 +954,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server });
 wss.on('connection', ws => {
+  activity.connect();
   let room = null, player = null;
   ws.on('message', raw => {
     let msg;
@@ -950,6 +965,7 @@ wss.on('connection', ws => {
         attachPlayerId(player, msg.playerId);
         room = makeRoom(player);
         player.ws = ws; player.connected = true;
+        activity.count('humanJoins');
         send(player, { type: 'joined', code: room.code, playerId: player.id, token: player.token, isHost: true });
         broadcast(room);
         return;
@@ -966,6 +982,7 @@ wss.on('connection', ws => {
           player = seatPlayer;
           if (msg.playerId) attachPlayerId(player, msg.playerId);
           player.ws = ws; player.connected = true;
+          activity.count('humanJoins');
           send(player, { type: 'joined', code: room.code, playerId: player.id, token: player.token, isHost: isHost(room, player), rejoined: true });
           broadcast(room);
           return;
@@ -976,6 +993,7 @@ wss.on('connection', ws => {
         attachPlayerId(player, msg.playerId);
         player.ws = ws; player.connected = true;
         room.players.push(player);
+        activity.count('humanJoins');
         send(player, { type: 'joined', code: room.code, playerId: player.id, token: player.token, isHost: false });
         broadcast(room);
         return;
@@ -988,6 +1006,7 @@ wss.on('connection', ws => {
     }
   });
   ws.on('close', () => {
+    activity.disconnect();
     if (room && player) {
       player.connected = false; player.ws = null;
       touchRoom(room);
