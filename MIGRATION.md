@@ -11,9 +11,9 @@ This is a manual runbook, not an executed migration. Merge the stats/readiness b
 5. Set `STATS_KEY` to a long, random secret in Railway service variables. Keep it private; do not paste the stats URL into public descriptions. `/stats?key=<URL-encoded-secret>` is the owner page; unset or incorrect keys return 404. The query key can appear in browser history or access logs, so treat that URL as a secret.
 6. Under Settings → Networking → Public Networking, generate a Railway domain. Wait for the deployment and `/` healthcheck to pass. Record the new HTTPS URL below before changing public links.
 
-New public URL: ____________________
-Verified commit: ____________________
-Verification date: ____________________
+New public URL: https://2-and-a-possible-production.up.railway.app
+Verified commit: 71bf779 (merge of railway-and-stats into main)
+Verification date: 2026-12-06
 
 ## Verify before changing links
 
