@@ -6,6 +6,7 @@
 <title>2 and a Possible - The Spades Game</title>
 <meta name="description" content="Spades the way the table talks it. Four players, partners, room codes, bots when you need them. Part of the We All Gone Eat game suite.">
 <meta name="theme-color" content="#0b3d2e">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♠</text></svg>">
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, -apple-system, sans-serif; color:#f7f3e8; background-color:#07271c;
@@ -17,7 +18,7 @@
   .wrap { max-width:560px; margin:0 auto; padding:16px 14px 132px; position:relative; z-index:2; }
   html { scroll-padding-bottom:120px; }
   h1 { color:#f5b921; text-transform:uppercase; letter-spacing:.04em; text-align:center; font-size:30px; margin:10px 0 2px; text-shadow:0 2px 0 #7a5200, 0 5px 16px rgba(0,0,0,.5); }
-  h1, .code-big, .banner, .callout-title, .cel-title, .scorebox b, .cast-name { font-family:"Avenir Next", "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+  h1, .code-big, .banner, .callout-title, .cel-title, .scorebox b { font-family:"Avenir Next", "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
   .tag { text-align:center; color:#ffd968; margin:0 0 14px; font-size:15px; }
   .suite { text-align:center; color:#9fc5b2; font-size:12px; text-transform:uppercase; letter-spacing:.12em; }
   .card-panel { background:#0e4a37; border:1px solid #1d6a4f; border-radius:14px; padding:14px; margin:12px 0; }
@@ -176,10 +177,19 @@
   @keyframes medShake { 0%, 100% { transform:translateX(0); } 20% { transform:translateX(-4px) rotate(-3deg); } 45% { transform:translateX(4px) rotate(3deg); } 70% { transform:translateX(-3px); } }
   .medallion-wrap.set-shake { animation:medShake .5s ease; }
   #players-line b { color:#ffd968; }
-  .cast-row { display:flex; justify-content:space-between; gap:6px; text-align:center; }
-  .cast-seat { flex:1; }
-  .cast-name { display:block; font-weight:700; font-size:13px; margin-top:3px; color:#f7f3e8; }
-  .cast-sub { display:block; color:#9fc5b2; font-size:11px; }
+  /* ---- avatar picker: one look per seat, picked at home or lobby ---- */
+  .avatar-pick-label { margin:10px 0 6px; font-weight:700; }
+  .avatar-pick-note { margin:6px 0 2px; color:#9fc5b2; font-size:12px; text-align:center; }
+  .avatar-picker { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .avatar-picker button.avatar-choice { width:auto; margin:0; padding:8px 4px 6px; background:#082b20; border:2px solid #1d6a4f; color:#f7f3e8; border-radius:12px; font-size:12px; line-height:1.25; }
+  .avatar-picker button.avatar-choice img { width:min(62px, 100%); aspect-ratio:1; border-radius:50%; object-fit:cover; border:3px solid #1d6a4f; background:#0b3d22; display:block; margin:0 auto 4px; }
+  .avatar-picker button.avatar-choice .avatar-style { display:block; font-weight:700; }
+  .avatar-picker button.avatar-choice .avatar-status { display:block; min-height:15px; color:#9fc5b2; font-size:11px; font-weight:700; }
+  .avatar-picker button.avatar-choice[aria-pressed="true"] { border-color:#f5b921; box-shadow:0 0 10px rgba(245,185,33,.35); }
+  .avatar-picker button.avatar-choice[aria-pressed="true"] img { border-color:#f5b921; }
+  .avatar-picker button.avatar-choice[aria-pressed="true"] .avatar-status { color:#ffd968; }
+  .avatar-picker button.avatar-choice:disabled { opacity:.45; }
+  .avatar-picker button.avatar-choice:focus-visible { outline:3px solid #ffd968; outline-offset:2px; }
   /* ---- table clarity: seats around the table, team colors, full fire ---- */
   /* Team colors are relative to the viewer: your team (you plus the
      partner across) is GOLD, the opponents (left and right) are TEAL. */
@@ -270,6 +280,8 @@
     .player-row { font-size:14px; }
     .hand .playing-card { min-width:50px; }
   }
+  #btn-table-view { position:fixed; z-index:17; right:12px; top:12px; width:auto; margin:0; padding:10px 14px; border-radius:999px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
+  #btn-table-view.hidden { display:none; }
 </style>
 </head>
 <body>
@@ -284,23 +296,17 @@
     <button id="btn-back-table" class="secondary hidden">Back to Your Table</button>
     <div class="card-panel">
       <input type="text" id="name-input" placeholder="Your name" maxlength="20">
+      <p class="avatar-pick-label" id="home-avatar-label">Pick your look</p>
+      <div class="avatar-picker" id="home-avatar-picker" role="group" aria-labelledby="home-avatar-label"></div>
+      <p class="avatar-pick-note">One look per seat. If yours is taken when you join, the table seats you in the first free look. Free looks can be picked in the lobby.</p>
       <button id="btn-create">Create a Room</button>
       <input type="text" id="code-input" class="code" placeholder="CODE" maxlength="4">
       <button id="btn-join" class="secondary">Join Room</button>
       <p class="muted">Four players, partners across the table. Short a player or three? Bots fill the empty seats.</p>
       <p class="muted">Playing in more than one room? You can hold seats at up to 5 tables at once and switch between them in the My Tables bar up top.</p>
     </div>
-    <div class="card-panel" id="cast-panel">
-      <p style="margin:0 0 10px"><b>Your table</b> <span class="muted">the cast is seated and ready</span></p>
-      <div class="cast-row">
-        <div class="cast-seat"><span class="medallion-wrap big"><img class="medallion pos-host" src="characters/char-host-final.webp" alt="Host portrait"></span><span class="cast-name">You</span><span class="cast-sub">the host seat</span></div>
-        <div class="cast-seat"><span class="medallion-wrap big"><img class="medallion pos-peaches" src="characters/char-peaches-final.webp" alt="Cousin Peaches portrait"></span><span class="cast-name">Cousin Peaches</span><span class="cast-sub">your partner</span></div>
-        <div class="cast-seat"><span class="medallion-wrap big tm-opp"><img class="medallion pos-bertha" src="characters/char-bertha-final.webp" alt="Auntie Bertha portrait"></span><span class="cast-name">Auntie Bertha</span><span class="cast-sub">left seat</span></div>
-        <div class="cast-seat"><span class="medallion-wrap big tm-opp"><img class="medallion pos-junebug" src="characters/char-junebug-final.webp" alt="Uncle June Bug portrait"></span><span class="cast-name">Uncle June Bug</span><span class="cast-sub">right seat</span></div>
-      </div>
-    </div>
     <a class="solo-link" href="/table/">Solo Table Preview</a>
-    <p class="muted">New: sit at the 3D table against the bots. Multiplayer and your record stay right here in the classic game.</p>
+    <p class="muted">Solo against the bots, or join a room and tap Table view to sit at the same 3D table with real players.</p>
     <button id="btn-record" class="secondary">My Record</button>
     <button id="btn-howto" class="secondary">How to Play</button>
     <div id="howto" class="card-panel howto hidden">
@@ -319,7 +325,7 @@
       <h3>The signature bid: 2 and a Possible</h3>
       <p>Call it when your hand says "I got 2, and maybe one more." It counts as 2 toward your team bid. Take 3 or more books yourself and your team earns a 20 point bonus. Take exactly 2 and you made your bid, no bonus and no penalty. Take 0 or 1 and the guarantee missed: minus 20 points, though that alone does not set your team. The team set is still decided by team books against the team bid.</p>
       <h3>House Rule: Joker Joker Deuce Deuce</h3>
-      <p>Turn it on and the trump order changes at the top: Big Joker, then Little Joker, then the 2 of Spades, then the 2 of Diamonds, then the Ace of Spades on down. Both jokers go in, the 2 of Hearts and the 2 of Clubs come out, and both deuces count as spades for following suit. Stack it with the Dealer's Kitty below and the deck runs the full 54 instead: the 2 of Hearts and the 2 of Clubs stay in as regular hearts and clubs, and the jokers and both trump deuces still sit on top of the spades.</p>
+      <p>Turn it on and the trump order changes at the top: <span id="jjdd-help-order">Big Joker, Little Joker, 2 of Spades, 2 of Diamonds, then the Ace of Spades on down</span>. The host picks which deuce rides higher in the lobby. Tables play it both ways, so the choice is yours. Only the two deuces swap. Both jokers go in, the 2 of Hearts and the 2 of Clubs come out, and both deuces count as spades for following suit. Stack it with the Dealer's Kitty below and the deck runs the full 54 instead: the 2 of Hearts and the 2 of Clubs stay in as regular hearts and clubs, and the jokers and both trump deuces still sit on top of the spades.</p>
       <h3>House Rule: The Kitty (two ways to play it)</h3>
       <p>The host picks one of two kitty styles in the lobby, and either one stacks with the other House Rules. <b>High Bidder:</b> each player is dealt 12 cards with 4 cards face down in the kitty. After bidding, the highest individual bidder picks up the kitty (ties go to the earliest bidder), looks at all 16 cards, and puts any 4 back face down. Those 4 are out of the hand and score nothing. Then 12 tricks are played. <b>Dealer's:</b> the deck is the full 54 cards, both jokers included, and the jokers are the two highest spades. Everyone is dealt 13 cards and the 2 cards left over are the kitty, face down. Before bidding, the dealer alone may look at those 2 cards and trade 0, 1, or 2 cards from his hand for them; the cards he gives up are buried in the kitty and out of the hand. Then bidding starts and 13 tricks are played. Without Joker Joker Deuce Deuce, every deuce in a Dealer's Kitty game is a plain card in its own suit.</p>
       <h3>House Rule: First Hand Bids Itself</h3>
@@ -345,11 +351,22 @@
       <p class="muted" style="margin:0">Share this code</p>
       <div class="code-big" id="lobby-code"></div>
       <div id="lobby-players"></div>
+      <p class="avatar-pick-label" id="lobby-avatar-label">Your look</p>
+      <div class="avatar-picker" id="lobby-avatar-picker" role="group" aria-labelledby="lobby-avatar-label"></div>
+      <p class="avatar-pick-note">Looks change here in the lobby. A taken look stays with its seat.</p>
       <button id="btn-addbot" class="secondary">Add a Bot to the Table</button>
     </div>
     <div class="card-panel" id="lobby-rules">
       <p style="margin:0 0 6px"><b>House Rules</b> <span class="muted">(host sets these)</span></p>
-      <label class="toggle"><input type="checkbox" id="rule-jjdd"><span>Joker Joker Deuce Deuce<small>Big Joker, Little Joker, 2 of Spades, 2 of Diamonds are the top four trump, in that order.</small></span></label>
+      <label class="toggle"><input type="checkbox" id="rule-jjdd"><span>Joker Joker Deuce Deuce<small id="jjdd-subtitle">Big Joker, Little Joker, 2 of Spades, 2 of Diamonds, then the Ace of Spades.</small></span></label>
+      <div style="padding:10px 4px; border-bottom:1px solid #1d6a4f">
+        <b>Which deuce is high?</b> <span class="muted">(host picks, tables play it both ways)</span>
+        <select id="rule-jjdd-deuce" aria-label="Which JJDD deuce is high">
+          <option value="spade">2 of Spades high</option>
+          <option value="diamond">2 of Diamonds high</option>
+        </select>
+        <small class="muted" id="jjdd-deuce-note" style="display:block; text-align:left">Turn on Joker Joker Deuce Deuce to pick the high deuce.</small>
+      </div>
       <div style="padding:10px 4px; border-bottom:1px solid #1d6a4f">
         <b>The Kitty</b> <span class="muted">(host picks how the kitty works)</span>
         <select id="rule-kitty">
@@ -425,6 +442,8 @@
     <button id="btn-record-game" class="secondary">My Record</button>
   </div>
 </div>
+<button id="btn-table-view" class="hidden">Table view</button>
+<div id="mp-table" class="hidden"></div>
 <div id="toast"></div>
 <div id="fx-layer"></div>
 <button id="chat-pill" class="hidden">💬 Chat <span id="chat-badge" class="pill hidden">0</span></button>
@@ -452,6 +471,7 @@ let state = null, myId = null, kittyPicks = new Set();
 // tables stashes them into the old table and loads the new one's.
 let activeTable = null, showHome = false;
 const tables = [];
+let roomView = 'classic', mpTable = null, mpLoading = null;
 const $ = id => document.getElementById(id);
 // ---- player identity and career record ----
 // One persistent player ID per device, generated on first load and
@@ -557,13 +577,80 @@ function cardHTML(card, opts) {
   return `<span class="playing-card ${red ? 'red' : ''} ${opts.cls || ''}" data-id="${card.id}" title="${esc(card.label)}">${rank}${SUIT_SYM[card.suit]}${kittyDot}</span>`;
 }
 
-// ---- cast medallions ----
-// Portraits are visual identity only. The local player is always the Host.
-// The partner seat gets Cousin Peaches when a bot sits there, the left
-// opponent Auntie Bertha, the right opponent Uncle June Bug. Human players
-// in those seats get an initial letter medallion in the same gold ring.
+// ---- avatars and cast medallions ----
+// Purpose: every seat wears one of four looks, and the server is the
+// referee. Flow: the home picker saves the player's preferred look on
+// this device, create and join send it, the server honors it when it
+// is free and otherwise seats the first free look, and the lobby
+// picker changes it through setAvatar. Invariants: looks are unique
+// in a room, labels name a style and never claim the player is that
+// cast member, and medallions read the server avatar for humans and
+// bots alike. Tests: test/avatar-test.js covers the protocol.
+const AVATAR_IDS = ['host', 'junebug', 'bertha', 'peaches'];
+const AVATAR_LABELS = { host: 'Host style', junebug: 'June Bug style', bertha: 'Bertha style', peaches: 'Peaches style' };
+const AVATAR_STORAGE_KEY = 'tap-avatar';
+const DEFAULT_AVATAR = 'host';
 const CHAR_ART = { host: 'characters/char-host-final.webp', peaches: 'characters/char-peaches-final.webp', bertha: 'characters/char-bertha-final.webp', junebug: 'characters/char-junebug-final.webp' };
 const CHAR_POS = { host: 'pos-host', peaches: 'pos-peaches', bertha: 'pos-bertha', junebug: 'pos-junebug' };
+// Purpose: return the id only when it is one of the four real looks,
+// so stored junk and old state shapes read as no look at all.
+function cleanAvatar(value) {
+  return AVATAR_IDS.includes(value) ? value : null;
+}
+// Purpose: load the preferred look saved on this device, falling back
+// to the default when storage is empty, blocked, or holds junk.
+function loadChosenAvatar() {
+  try { return cleanAvatar(localStorage.getItem(AVATAR_STORAGE_KEY)) || DEFAULT_AVATAR; }
+  catch { return DEFAULT_AVATAR; }
+}
+let chosenAvatar = loadChosenAvatar();
+// Purpose: remember an explicit pick as the preference for the next
+// room. Server fallbacks never call this, so sitting in a borrowed
+// look at one table does not rewrite what the player actually chose.
+function rememberAvatar(avatar) {
+  const clean = cleanAvatar(avatar);
+  if (!clean) return;
+  chosenAvatar = clean;
+  try { localStorage.setItem(AVATAR_STORAGE_KEY, clean); } catch {}
+}
+// Purpose: draw the four look buttons into one picker. Current is the
+// pressed look, taken looks are disabled and say so, and onPick gets
+// the id of any free look the player taps. The portrait is decoration
+// next to a real text label, so the button reads cleanly aloud.
+function renderAvatarPicker(container, current, taken, onPick) {
+  container.innerHTML = AVATAR_IDS.map(id => {
+    const isCurrent = id === current;
+    const isTaken = !isCurrent && taken.includes(id);
+    const status = isCurrent ? 'Current' : isTaken ? 'Taken' : '';
+    const label = AVATAR_LABELS[id] + (status ? `, ${status.toLowerCase()}` : '');
+    return `<button type="button" class="avatar-choice" data-avatar="${id}" aria-pressed="${isCurrent}" aria-label="${esc(label)}"${isTaken ? ' disabled' : ''}><img class="medallion ${CHAR_POS[id]}" src="${CHAR_ART[id]}" alt=""><span class="avatar-style">${esc(AVATAR_LABELS[id])}</span><span class="avatar-status">${status}</span></button>`;
+  }).join('');
+  for (const b of container.querySelectorAll('[data-avatar]')) {
+    b.addEventListener('click', () => onPick(b.dataset.avatar));
+  }
+}
+// Purpose: draw the home picker from the saved preference. Taken looks
+// cannot be known before a room answers, so nothing is disabled here;
+// the server fallback and the lobby picker handle that truth.
+function renderHomeAvatarPicker() {
+  renderAvatarPicker($('home-avatar-picker'), chosenAvatar, [], avatar => {
+    rememberAvatar(avatar);
+    renderHomeAvatarPicker();
+  });
+}
+// Purpose: draw the lobby picker from server state: the seat look is
+// current, every other seat look is taken, and a free pick is saved as
+// the preference and sent as setAvatar for the server to judge.
+function renderLobbyAvatarPicker() {
+  const me = state.you || {};
+  const taken = state.players.filter(p => p.seat !== me.seat).map(p => p.avatar);
+  renderAvatarPicker($('lobby-avatar-picker'), cleanAvatar(me.avatar), taken, avatar => {
+    if (avatar === me.avatar) return;
+    rememberAvatar(avatar);
+    renderHomeAvatarPicker();
+    send({ type: 'setAvatar', avatar });
+  });
+}
 function mySeatIdx() {
   if (state && state.you && typeof state.you.seat === 'number') return state.you.seat;
   const mine = ((state && state.players) || []).find(p => p.id === myId);
@@ -577,21 +664,12 @@ function seatRelation(seat) {
   if (seat === (ms + 1) % 4) return 'left';
   return 'right';
 }
+// Purpose: the portrait a seat wears is the avatar the server seated
+// it in, human or bot, wherever it sits. Names and seat positions no
+// longer guess at faces. Null means missing or invalid, and only then
+// does the medallion fall back to an initial letter.
 function portraitFor(p) {
-  const rel = seatRelation(p.seat);
-  if (rel === 'self') return 'host';
-  if (!p.isBot) return null;
-  // A bot named for a cast member wears that face wherever it sits.
-  const n = (p.name || '').toLowerCase();
-  if (n.includes('bertha')) return 'bertha';
-  if (n.includes('june bug') || n.includes('junebug')) return 'junebug';
-  if (n.includes('peaches')) return 'peaches';
-  // Any other bot takes the seat portrait: partner Peaches, left Bertha,
-  // right June Bug.
-  if (rel === 'partner') return 'peaches';
-  if (rel === 'left') return 'bertha';
-  if (rel === 'right') return 'junebug';
-  return null;
+  return cleanAvatar(p && p.avatar);
 }
 function auraTier(p) {
   const b = (p && p.tricks) || 0;
@@ -599,7 +677,9 @@ function auraTier(p) {
 }
 function medallionHTML(p, opts) {
   opts = opts || {};
-  const key = opts.art || portraitFor(p);
+  // opts.art stays for the preview demos, which draw sample seats with
+  // no server state. A real seat always comes through portraitFor.
+  const key = cleanAvatar(opts.art) || portraitFor(p);
   let inner;
   if (key) inner = `<img class="medallion ${CHAR_POS[key]}" src="${CHAR_ART[key]}" alt="">`;
   else {
@@ -723,9 +803,13 @@ function openTable(opts) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${proto}//${location.host}`);
   t.ws = ws;
+  // The preferred look rides on create and join. The server seats the
+  // first free look when this one is taken, and a token reconnect
+  // keeps the seat look no matter what is sent here.
+  const avatar = cleanAvatar(opts.avatar) || chosenAvatar;
   ws.addEventListener('open', () => {
-    if (opts.create) ws.send(JSON.stringify({ type: 'create', name: t.name, playerId: PLAYER_ID }));
-    else ws.send(JSON.stringify({ type: 'join', code: t.code, name: t.name, token: t.token, playerId: PLAYER_ID }));
+    if (opts.create) ws.send(JSON.stringify({ type: 'create', name: t.name, playerId: PLAYER_ID, avatar }));
+    else ws.send(JSON.stringify({ type: 'join', code: t.code, name: t.name, token: t.token, playerId: PLAYER_ID, avatar }));
   });
   ws.addEventListener('message', ev => {
     const msg = JSON.parse(ev.data);
@@ -820,6 +904,7 @@ async function restoreTables() {
 }
 
 function render() {
+  renderJjddChoice();
   renderTablesBar();
   const s = state;
   const inGame = !!s && ['blind', 'bidding', 'kitty', 'playing', 'handEnd', 'gameOver'].includes(s.phase);
@@ -828,11 +913,59 @@ function render() {
   $('screen-game').classList.toggle('hidden', !!(!s || showHome || !inGame));
   $('btn-back-table').classList.toggle('hidden', !(showHome && activeTable));
   $('chat-pill').classList.toggle('hidden', !activeTable);
-  if (!s || showHome) return;
+  $('btn-table-view').classList.toggle('hidden', !s || showHome || roomView === 'table');
+  if (!s || showHome) { syncMultiplayerTable(); return; }
   renderChat();
   if (s.phase === 'lobby') renderLobby();
   if (inGame) renderGame();
+  syncMultiplayerTable();
 }
+
+// ---- multiplayer table view ----
+// One game, two views. The 3D module loads only on the first tap, then
+// draws this same active room state and sends through this same socket.
+// Classic keeps rendering underneath, so chat, records, background tables,
+// reconnect, and WebGL fallback never leave the room.
+async function loadMultiplayerTable() {
+  if (mpTable) return mpTable;
+  if (!mpLoading) mpLoading = (async () => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = '/table/multiplayer.css';
+    document.head.appendChild(css);
+    const mod = await import('/table/js/multiplayer-view.js');
+    mpTable = mod.createMultiplayerTable($('mp-table'), {
+      send,
+      onClassic: () => { roomView = 'classic'; render(); },
+      onChat: () => { chatOpen = true; $('chat-drawer').classList.remove('hidden'); if (state) renderChat(); },
+    });
+    return mpTable;
+  })();
+  return mpLoading;
+}
+function syncMultiplayerTable() {
+  const open = roomView === 'table' && !!state && !showHome;
+  $('mp-table').classList.toggle('hidden', !open);
+  document.body.classList.toggle('mp-open', open);
+  if (open && mpTable) { mpTable.resize(); mpTable.render(state); }
+}
+async function openMultiplayerTable() {
+  try {
+    await loadMultiplayerTable();
+    roomView = 'table';
+    render();
+  } catch (e) {
+    console.error('table view failed', e);
+    roomView = 'classic';
+    toast('Table view could not start here. Classic has your room.');
+    render();
+  }
+}
+window.addEventListener('table-webgl-lost', () => {
+  if (roomView !== 'table') return;
+  roomView = 'classic';
+  toast('Table graphics paused. Classic has your same room.');
+  render();
+});
 
 // ---- chat and reactions ----
 const PRESET_REACTIONS = ['😂', '😎', '👏', '🔥', '😮', '🎉', '😅', '🤝'];
@@ -885,11 +1018,39 @@ $('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('cha
 $('reaction-row').innerHTML = PRESET_REACTIONS.map(e => `<button data-reaction="${e}">${e}</button>`).join('');
 for (const b of $('reaction-row').querySelectorAll('button')) b.addEventListener('click', () => send({ type: 'reaction', emoji: b.dataset.reaction }));
 
+// Purpose: read the table JJDD deuce choice. A room from an older server,
+// or any bad value, reads as the original spade high order, the same way
+// the engine reads it. The client only names the order. It never ranks a card.
+function jjddDeuceHighOf() {
+  return state && state.settings && state.settings.jjddDeuceHigh === 'diamond' ? 'diamond' : 'spade';
+}
+// Purpose: the top of the trump order in plain words, for the lobby and help.
+function jjddOrderText() {
+  return jjddDeuceHighOf() === 'diamond'
+    ? 'Big Joker, Little Joker, 2 of Diamonds, 2 of Spades, then the Ace of Spades'
+    : 'Big Joker, Little Joker, 2 of Spades, 2 of Diamonds, then the Ace of Spades';
+}
+// Purpose: keep the deuce selector, the JJDD subtitle, and the help text on
+// the order the server holds. The selector stays visible so the whole table
+// can see the choice, and it only opens for the host with JJDD on, like the
+// other House Rules.
+function renderJjddChoice() {
+  const on = !!(state && state.settings && state.settings.jjdd);
+  $('rule-jjdd-deuce').value = jjddDeuceHighOf();
+  $('rule-jjdd-deuce').disabled = !(state && state.isHost && on);
+  $('jjdd-subtitle').textContent = `${jjddOrderText()}.`;
+  $('jjdd-help-order').textContent = `${jjddOrderText()} on down`;
+  $('jjdd-deuce-note').textContent = on
+    ? `At this table: ${jjddOrderText()}.`
+    : 'Turn on Joker Joker Deuce Deuce to pick the high deuce.';
+}
+
 function renderLobby() {
   $('lobby-code').textContent = state.code;
   $('lobby-players').innerHTML = state.players.map(p =>
     `<div class="player-row"><span class="pr-left">${medallionHTML(p, { small: true, team: teamSide(p) })}<span class="pr-text"><span class="pr-name">Seat ${p.seat + 1}: ${esc(p.name)}</span>${p.isHost ? '<span class="pill">HOST</span>' : ''}${p.isBot ? `<span class="pill bot">BOT ${esc(p.personality || '')}</span>` : ''}</span></span><span class="pr-right">${p.career ? `<span class="muted pr-career">${p.career.gamesWon} W · ${p.career.booksWon} books</span>` : ''}<span class="pill team">Team ${p.team + 1}</span></span></div>`).join('')
     + (state.players.length < 4 ? `<div class="player-row"><span class="muted">Empty seats fill with bots at start</span></div>` : '');
+  renderLobbyAvatarPicker();
   $('rule-jjdd').checked = state.settings.jjdd;
   $('rule-kitty').value = kittyModeOf();
   $('rule-firsthand').checked = !!state.settings.firstHandBidsItself;
@@ -898,6 +1059,7 @@ function renderLobby() {
   $('format-select').value = state.settings.gameFormat === 'bestOf7' ? 'bestOf7' : String(state.settings.targetScore || 500);
   const dis = !state.isHost;
   for (const id of ['rule-jjdd', 'rule-kitty', 'rule-firsthand', 'rule-blind', 'rule-renege', 'format-select']) $(id).disabled = dis;
+  renderJjddChoice();
   $('btn-start').classList.toggle('hidden', !state.isHost);
   $('btn-addbot').classList.toggle('hidden', !state.isHost || state.players.length >= 4);
   $('lobby-wait').classList.toggle('hidden', state.isHost);
@@ -1194,7 +1356,9 @@ function renderGame() {
 
 // Wiring
 $('name-input').value = localStorage.getItem('tap-name') || '';
+renderHomeAvatarPicker();
 $('btn-howto').addEventListener('click', () => $('howto').classList.toggle('hidden'));
+$('btn-table-view').addEventListener('click', openMultiplayerTable);
 $('btn-create').addEventListener('click', () => {
   if (!canAddTable(tables.length)) return toast('You are at 5 tables. Leave one to join another.');
   const name = $('name-input').value.trim() || 'Player';
@@ -1214,6 +1378,7 @@ $('btn-back-table').addEventListener('click', () => { showHome = false; render()
 for (const [id, fn] of [['rule-jjdd', () => ({ jjdd: $('rule-jjdd').checked })], ['rule-firsthand', () => ({ firstHandBidsItself: $('rule-firsthand').checked })], ['rule-blind', () => ({ blindBids: $('rule-blind').checked })], ['rule-renege', () => ({ renegeCallOuts: $('rule-renege').checked })]]) {
   $(id).addEventListener('change', () => send({ type: 'setSettings', settings: fn() }));
 }
+$('rule-jjdd-deuce').addEventListener('change', () => send({ type: 'setSettings', settings: { jjddDeuceHigh: $('rule-jjdd-deuce').value } }));
 $('rule-kitty').addEventListener('change', () => send({ type: 'setSettings', settings: { kitty: $('rule-kitty').value } }));
 $('format-select').addEventListener('change', () => {
   const v = $('format-select').value;

@@ -1,0 +1,157 @@
+/*
+ * multiplayer.css: phone first HUD for the same room over the shoulder view.
+ *
+ * Parts: shell, score and controls, seat plates, banner, hand, panels,
+ * lobby and call out rows, landscape.
+ * How to test: four clients at 390 by 844, then 844 by 390.
+ * Module purpose: let the 3D room serve real multiplayer state without
+ * hiding names, turns, cards, or actions.
+ * Invariants: safe areas paid, legal cards never color alone, panels scroll
+ * inside themselves, classic chat stays above this view.
+ * Test location: test/multiplayer-table-test.js and screenshot harness.
+ */
+#mp-table { position:fixed; inset:0; z-index:18; overflow:hidden; background:#1c110a; color:#f6ead2; font-family:Georgia,"Times New Roman",serif; --mp-panel:rgba(20,14,9,.93); --mp-gold:#e9b84f; --mp-teal:#62c7bc; --mp-line:rgba(246,234,210,.28); --mp-fan:178px; }
+#mp-table.hidden { display:none; }
+#mp-scene { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#mp-table button { font:inherit; }
+/* Classic dresses every button display block, which would resurrect a
+   hidden Play card button on turns that are not yours. Hidden wins here. */
+#mp-table [hidden] { display:none !important; }
+#mp-score { position:absolute; z-index:20; top:max(6px,env(safe-area-inset-top)); left:max(6px,env(safe-area-inset-left)); right:max(6px,env(safe-area-inset-right)); display:grid; grid-template-columns:1fr auto 1fr; gap:6px; pointer-events:none; }
+.mp-team { background:var(--mp-panel); border:1px solid var(--mp-line); border-radius:14px; padding:5px 9px; min-width:0; }
+.mp-team.opp { text-align:right; }
+.mp-team small { display:block; font-size:9.5px; letter-spacing:.07em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--mp-gold); }
+.mp-team.opp small { color:var(--mp-teal); }
+.mp-team strong { font-size:20px; line-height:1.05; }
+.mp-team span { font-size:10px; opacity:.85; margin-left:6px; }
+#mp-handno { align-self:center; background:var(--mp-panel); border:1px solid var(--mp-line); border-radius:999px; padding:6px 10px; font-size:10px; letter-spacing:.08em; white-space:nowrap; }
+#mp-controls { position:absolute; z-index:24; top:calc(max(6px,env(safe-area-inset-top)) + 54px); left:50%; transform:translateX(-50%); display:flex; gap:4px; max-width:99vw; }
+/* Compact chips: Classic, Chat, React, sound, Last, and Call out must
+   share one 390px row without wrapping over the status line. */
+#mp-controls button, .mp-chip { width:auto; margin:0; padding:7px 9px; min-height:36px; border-radius:999px; border:1px solid var(--mp-line); background:var(--mp-panel); color:#f6ead2; font-size:11.5px; font-weight:700; white-space:nowrap; }
+#mp-controls button[aria-pressed="true"] { color:#b9a888; border-style:dashed; }
+#mp-status { position:absolute; z-index:19; top:calc(max(6px,env(safe-area-inset-top)) + 96px); left:50%; transform:translateX(-50%); background:rgba(20,14,9,.86); border:1px solid var(--mp-line); border-radius:999px; padding:4px 12px; font-size:11.5px; white-space:nowrap; max-width:96vw; overflow:hidden; text-overflow:ellipsis; }
+.mp-plate { position:absolute; z-index:15; transform:translate(-50%,-50%); background:var(--mp-panel); border:1px solid rgba(233,184,79,.7); border-radius:14px; padding:3px 8px 4px; text-align:center; pointer-events:none; width:max-content; max-width:42vw; }
+.mp-plate.opp { border-color:rgba(98,199,188,.7); }
+/* Turn reads three ways: halo in the room, gold ring here, and the word.
+   Light alone was the old tell and it was too quiet on a phone. */
+.mp-plate.active { border-color:var(--mp-gold); background:rgba(16,34,26,.96); box-shadow:0 0 0 2.5px var(--mp-gold),0 0 26px rgba(233,184,79,.65),0 6px 24px rgba(0,0,0,.45); }
+.mp-plate.active::before { content:"● TURN"; position:absolute; left:50%; top:-19px; transform:translateX(-50%); background:var(--mp-gold); color:#241503; border-radius:999px; padding:2px 8px; font-size:8.5px; font-weight:800; letter-spacing:.12em; white-space:nowrap; }
+.mp-plate.off { opacity:.62; }
+.mp-plate .nm { font-size:11.5px; font-weight:700; white-space:nowrap; display:flex; gap:5px; align-items:center; justify-content:center; }
+.mp-plate .meta { font-size:10px; opacity:.92; white-space:nowrap; }
+/* Chosen look medallions. Portraits are tall, so each look carries its
+   own measured head crop: image width, then left and top as shares of
+   the round frame. Same crops as the 3D medallion in scene.js. */
+.mp-avatar { position:relative; display:inline-block; width:24px; height:24px; border-radius:50%; overflow:hidden; border:2px solid var(--mp-gold); background:#10251d; flex:0 0 auto; }
+.mp-avatar.self { width:36px; height:36px; }
+.mp-avatar.pick { width:54px; height:54px; }
+.mp-avatar img { position:absolute; max-width:none; height:auto; }
+.mp-avatar[data-avatar="host"] img { width:147.1%; left:0; top:-23.5%; }
+.mp-avatar[data-avatar="junebug"] img { width:119%; left:-9.5%; top:0; }
+.mp-avatar[data-avatar="bertha"] img { width:147.1%; left:-17.6%; top:-23.5%; }
+.mp-avatar[data-avatar="peaches"] img { width:147.1%; left:-38.2%; top:-14.7%; }
+.mp-looks { margin:4px 0 8px; }
+.mp-look-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:5px; }
+.mp-look { width:auto; margin:0; min-height:92px; padding:7px 3px 6px; display:flex; flex-direction:column; align-items:center; gap:3px; border-radius:14px; border:1px solid var(--mp-line); background:#2a1c10; color:#f6ead2; font-size:11.5px; font-weight:700; }
+.mp-look small { font-size:9.5px; font-weight:400; opacity:.85; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mp-look.current { border-color:var(--mp-gold); box-shadow:0 0 0 2px var(--mp-gold); color:#ffd968; }
+.mp-look:disabled { opacity:.48; }
+.mp-lobby-person { display:flex; align-items:center; gap:7px; min-width:0; }
+.mp-tag { font-size:8px; letter-spacing:.1em; color:var(--mp-gold); text-transform:uppercase; }
+/* Partner a step higher and sides a step lower than solo: real name
+   plates carry a look, tags, and career or bid meta, and at solo
+   heights the wider plates sat on each other. Measured in the harness. */
+.mp-plate[data-rel="2"] { left:50%; top:44.5%; max-width:78vw; }
+.mp-plate[data-rel="1"] { left:18%; top:51.5%; }
+.mp-plate[data-rel="3"] { left:82%; top:51.5%; }
+.mp-plate[data-rel="0"] { left:max(6px,env(safe-area-inset-left)); transform:none; text-align:left; bottom:calc(var(--mp-fan) + 6px + env(safe-area-inset-bottom)); max-width:56vw; }
+#mp-banner { position:absolute; z-index:22; left:50%; bottom:calc(var(--mp-fan) + 48px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(12,22,17,.94); border:1.5px solid var(--mp-gold); color:var(--mp-gold); border-radius:10px; padding:6px 16px; font-size:13px; font-weight:700; letter-spacing:.08em; white-space:nowrap; max-width:96vw; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+#mp-fan { position:absolute; z-index:30; left:env(safe-area-inset-left); right:env(safe-area-inset-right); bottom:env(safe-area-inset-bottom); height:var(--mp-fan); }
+.mp-tier { position:absolute; left:50%; transform:translateX(-50%); display:flex; justify-content:center; }
+.mp-tier.back { top:0; }
+.mp-tier.front { bottom:0; }
+.mp-card { position:relative; width:74px; margin:0 -12px; padding:0; border:0; background:none; touch-action:manipulation; filter:drop-shadow(0 8px 10px rgba(0,0,0,.5)); }
+.mp-card img { display:block; width:100%; height:auto; border-radius:7px; }
+.mp-card.dim { filter:brightness(.68) saturate(.75) drop-shadow(0 6px 8px rgba(0,0,0,.5)); }
+.mp-card.legal { transform:translateY(-10px); }
+.mp-card.legal img, .mp-card.picked img { box-shadow:0 0 0 3px var(--mp-gold); }
+.mp-card.legal::after { content:"▼"; position:absolute; left:22px; top:-14px; transform:translateX(-50%); color:var(--mp-gold); font-size:10px; text-shadow:0 1px 4px #000; }
+.mp-card.selected { transform:translateY(-24px); z-index:3; }
+#mp-play { position:absolute; z-index:36; right:max(8px,env(safe-area-inset-right)); bottom:calc(var(--mp-fan) + 6px + env(safe-area-inset-bottom)); width:auto; margin:0; }
+.mp-primary { background:linear-gradient(180deg,#f0c35c,#c8922e) !important; color:#241503 !important; border:1px solid #7d5a14 !important; border-radius:999px !important; padding:11px 18px !important; min-height:44px; font-weight:700; }
+#mp-panel { position:absolute; z-index:40; left:50%; transform:translateX(-50%); bottom:calc(var(--mp-fan) + 8px + env(safe-area-inset-bottom)); width:min(95vw,460px); max-height:calc(100dvh - var(--mp-fan) - 18px); overflow-y:auto; background:var(--mp-panel); border:1px solid rgba(233,184,79,.55); border-radius:20px; padding:11px 14px; box-shadow:0 24px 60px rgba(0,0,0,.55); text-align:center; }
+#mp-panel.center { bottom:auto; top:54%; transform:translate(-50%,-50%); max-height:calc(100dvh - 130px); }
+#mp-panel h2 { margin:0 0 4px; font-size:19px; }
+#mp-panel p { font-size:13px; line-height:1.4; margin:4px 0; }
+.mp-kicker { font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--mp-gold); }
+.mp-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin:7px 0; }
+.mp-grid.five { grid-template-columns:repeat(5,1fr); }
+.mp-grid button, .mp-row button { width:auto; margin:0; min-height:39px; border-radius:12px; border:1px solid var(--mp-line); background:#2a1c10; color:#f6ead2; padding:8px; font-weight:700; }
+.mp-row { display:flex; gap:7px; justify-content:center; flex-wrap:wrap; margin:6px 0 2px; }
+.mp-lobby-row { display:flex; justify-content:space-between; gap:8px; align-items:center; text-align:left; padding:5px 2px; border-bottom:1px solid var(--mp-line); font-size:13px; }
+.mp-settings { text-align:left; font-size:13px; }
+.mp-settings label { display:flex; gap:8px; align-items:center; padding:6px 0; }
+.mp-settings select { width:100%; padding:9px; margin:5px 0; border-radius:10px; }
+.mp-code { font-size:34px; letter-spacing:.28em; color:var(--mp-gold); font-weight:800; }
+.mp-result { width:100%; border-collapse:collapse; font-size:12.5px; }
+.mp-result td,.mp-result th { padding:6px 4px; border-bottom:1px solid var(--mp-line); text-align:left; }
+.mp-book { text-align:left; padding:7px 0; border-bottom:1px solid var(--mp-line); font-size:12px; }
+.mp-book button { width:auto; display:inline-block; margin:3px; padding:7px 9px; min-height:36px; border-radius:999px; background:#2a1c10; color:#f6ead2; border:1px solid var(--mp-line); font-size:12px; }
+.mp-book button.picked { border-color:var(--mp-gold); color:var(--mp-gold); }
+/* JJDD deuce order, host control or a plain line for everyone else. */
+.mp-deuce { margin:2px 0 6px 26px; }
+.mp-deuce label { padding:2px 0 0 !important; font-size:12px; color:var(--mp-gold); }
+.mp-deuce select { margin:3px 0 2px !important; }
+.mp-deuce small { display:block; font-size:11px; opacity:.85; line-height:1.35; }
+.mp-deuce-note { text-align:left; margin:0 0 6px 26px !important; font-size:12px !important; color:var(--mp-gold); }
+/* Lobby is a sheet, not a card over the room. Portrait keeps the cast
+   faces and the table above it; the sheet scrolls inside itself and
+   the start row sticks to its foot, so settings never bury the start.
+   Translucent with blur where the phone allows it, readable without. */
+#mp-panel.lobby { left:50%; right:auto; top:auto; bottom:0; transform:translateX(-50%); width:min(100vw,560px); max-height:56dvh; overflow-y:auto; overscroll-behavior:contain; background:rgba(20,14,9,.90); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-radius:22px 22px 0 0; border-bottom:0; padding:10px 14px calc(8px + env(safe-area-inset-bottom)); scrollbar-width:thin; }
+#mp-panel.lobby::before { content:""; display:block; width:44px; height:4px; border-radius:999px; background:rgba(246,234,210,.45); margin:0 auto 7px; }
+#mp-panel.lobby .mp-code { font-size:28px; }
+.mp-lobby-actions { position:sticky; bottom:calc(-8px - env(safe-area-inset-bottom)); background:#17100a; padding:8px 0 calc(6px + env(safe-area-inset-bottom)); margin:8px -14px calc(-8px - env(safe-area-inset-bottom)); border-top:1px solid var(--mp-line); z-index:2; }
+#mp-table[data-panel="lobby"] .mp-plate, #mp-table[data-panel="lobby"] #mp-banner { visibility:hidden; }
+/* A center panel owns the table: plates and banner step out whole
+   instead of peeking from behind the lobby and score cards. */
+#mp-table[data-panel="center"] .mp-plate, #mp-table[data-panel="center"] #mp-banner { visibility:hidden; }
+/* An action panel sits where the banner and self plate live, so those two
+   step out while it is open. The other plates stay, bids still readable. */
+#mp-table[data-panel="action"] #mp-banner, #mp-table[data-panel="action"] .mp-plate[data-rel="0"] { visibility:hidden; }
+body.mp-open #toast { z-index:60; }
+body.mp-open #chat-pill { display:none; }
+@media (max-height:500px) {
+  #mp-table { --mp-fan:134px; }
+  #mp-score { transform:scale(.88); transform-origin:top center; }
+  /* Solo landscape lesson: controls and status take the quiet walls, not
+     the faces, plates follow the spread bodies, and the banner leaves the
+     trick for the wall under the status instead of sitting on the partner. */
+  #mp-controls { top:48px; left:8px; transform:none; }
+  #mp-status { top:48px; left:auto; right:8px; transform:none; }
+  #mp-banner { top:84px; bottom:auto; left:auto; right:8px; transform:none; }
+  /* One row of thirteen, full size: 86px cards stepping 56px run about
+     758px, inside an 844px phone with the corners still whole. The old
+     two tiers of 58px cards wasted the width a turned phone gives. A
+     kitty hand past thirteen stacks two smaller tiers again. */
+  .mp-card { width:86px; margin:0 -15px; }
+  #mp-fan[data-tiers="2"] .mp-card { width:64px; margin:0 -9px; }
+  .mp-card.legal::after { left:26px; }
+  .mp-plate[data-rel="1"] { left:26%; top:50%; } .mp-plate[data-rel="3"] { left:74%; top:50%; }
+  .mp-plate[data-rel="2"] { top:40%; }
+  .mp-plate[data-rel="0"] { bottom:calc(var(--mp-fan) + 4px + env(safe-area-inset-bottom)); }
+  #mp-panel { width:min(62vw,480px); padding:10px 12px; }
+  #mp-panel.center { max-height:calc(100dvh - 92px); top:56%; }
+  /* Landscape lobby takes the right wall, so the room and table stay
+     in frame on the left instead of hiding under a bottom card. */
+  #mp-panel.lobby { left:auto; right:0; top:44px; bottom:0; transform:none; width:min(52vw,430px); max-height:none; border-radius:22px 0 0 0; border-right:0; }
+  #mp-panel.lobby::before { display:none; }
+}
+/* Reduced motion in the HUD too. The scene stills cards, bodies, glow
+   pulse, and camera itself; nothing here may slide or bounce either. */
+@media (prefers-reduced-motion: reduce) {
+  #mp-table *, #mp-table *::before, #mp-table *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+  .mp-card.legal { transform:none; }
+  .mp-card.selected { transform:translateY(-12px); }
+}

@@ -161,9 +161,10 @@ async function main() {
       classic.includes('Create a Room') && classic.includes('Join Room'));
     check('classic home links the Solo Table Preview',
       classic.includes('href="/table/"') && classic.includes('Solo Table Preview'));
-    check('classic home loads no table code or art',
+    check('classic home lazy loads table code only on tap',
       !classic.includes('three.module') && !classic.includes('/table/assets')
-      && !classic.includes('/table/js'));
+      && classic.includes("await import('/table/js/multiplayer-view.js')")
+      && !classic.includes('<script src="/table/'));
     const health = await (await fetch(`${BASE}/health`)).json();
     check('classic health still answers', health.ok === true, health);
     check('stats page stays closed without its key',
@@ -184,13 +185,19 @@ async function main() {
     const appJs = await (await fetch(`${BASE}/table/js/app.js`)).text();
     check('client falls back when WebGL cannot start',
       appJs.includes('emptyTableView') && appJs.includes('showSceneFallback(true)'));
-    check('client says multiplayer stays classic', appJs.includes('Multiplayer and your record'));
+    check('solo client points multiplayer to rooms', appJs.includes('join a room and tap Table view'));
     const sceneJs = fs.readFileSync(
       path.join(__dirname, '..', 'public', 'table', 'js', 'scene.js'), 'utf8');
     const cardsJs = fs.readFileSync(
       path.join(__dirname, '..', 'public', 'table', 'js', 'cards.js'), 'utf8');
+    // Pending manifest slots name future art the loader never fetches,
+    // so only installed and plain referenced files must resolve.
+    const pending = new Set([...sceneJs
+      .matchAll(/file: '([A-Za-z0-9._-]+\.webp)', installed: false/g)]
+      .map((m) => m[1]));
     const assets = [...new Set([...(sceneJs + cardsJs)
-      .matchAll(/'([A-Za-z0-9._-]+\.webp)'/g)].map((m) => m[1]))];
+      .matchAll(/'([A-Za-z0-9._-]+\.webp)'/g)].map((m) => m[1]))]
+      .filter((name) => !pending.has(name));
     let assetsOk = assets.length >= 17;
     for (const name of assets) {
       const res = await fetch(`${BASE}/table/assets/${name}`);

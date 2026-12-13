@@ -1,7 +1,23 @@
+/*
+ * server.js: the multiplayer game server for 2 and a Possible.
+ *
+ * Parts: player records, rooms and avatars, public state, bots, hand flow,
+ * client messages, and the HTTP and socket doors. Solo table routes live in
+ * table-server.js and share only the rules.
+ * How to test: npm test, plus node test/jjdd-bots-test.js from the app root.
+ *
+ * Module purpose: hold all game state server side and judge every move with
+ * game.js, so no client ever decides a rule.
+ * Flow: a host opens a room, seats fill, the host sets House Rules in the
+ * lobby, then hands run blind, kitty, bidding, and play in order.
+ * Invariants: each client only ever receives its own hand; opponents' cards
+ * are never sent, only counts. Bots get the same public table a person sees
+ * (see publicBotContext), never a hidden hand and never the secret renege
+ * record. House Rule settings pass an allow list, so a bad value changes
+ * nothing and an older client without a new key keeps the default.
+ * Test location: test/e2e-test.js and the table and avatar suites.
+ */
 'use strict';
-// 2 and a Possible: game server.
-// All game state lives server side. Each client only ever receives its
-// own hand; opponents' cards are never sent, only counts.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -34,6 +50,15 @@ const ROOM_SWEEP_MS = parseInt(process.env.ROOM_SWEEP_MS || String(5 * 60 * 1000
 const STATS_FILE = process.env.STATS_FILE || path.join(__dirname, 'stats.json');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+// Avatar looks, in fallback order. This allowlist is the whole protocol:
+// clients may ask for one of these ids and nothing else, and every seat
+// in a room wears a different one. The order matters because an invalid,
+// missing, or taken request gets the first look still free in this list.
+const AVATAR_IDS = ['host', 'junebug', 'bertha', 'peaches'];
+// Bot cast names by look, so a bot never wears one cast face while
+// answering to another cast name. The host look has no bot cast name,
+// so that bot takes a plain name from the bot pool instead (see makeBot).
+const BOT_CAST_NAME_BY_AVATAR = { junebug: 'Uncle June Bug', bertha: 'Auntie Bertha', peaches: 'Cousin Peaches' };
 const rooms = new Map();
 const activity = require('./activity-stats')(process.env.ACTIVITY_STATS_FILE || path.join(__dirname, 'data', 'stats.json'));
 
@@ -130,6 +155,7 @@ function defaultSettings() {
     targetScore: 500,  // points target when gameFormat is 'points': 250 | 350 | 500 | 750
     gameFormat: 'points', // Game Format: 'points' (race to targetScore) or 'bestOf7' (first to 4 rounds won)
     jjdd: false,       // House Rule: Joker Joker Deuce Deuce
+    jjddDeuceHigh: 'spade', // Which JJDD deuce rides higher: 'spade' (the original order) or 'diamond'
     kitty: 'off',      // House Rule: the Kitty mode: 'off' | 'highbidder' | 'dealer' (legacy boolean true meant 'highbidder')
     firstHandBidsItself: false, // House Rule: no bidding on hand 1, the hand scores what it takes
     blindBids: false,  // House Rule: a team down 100 or more may call a blind team bid before seeing cards
@@ -138,22 +164,66 @@ function defaultSettings() {
   };
 }
 
+// ---------- avatars ----------
+// Purpose: keep one look per seat in a room without ever turning a
+// player away over a portrait. Flow: a new seat asks for a look, the
+// server honors it when it is on the allowlist and still free, and
+// otherwise seats the player in the first free look. A lobby change is
+// stricter (see setAvatar) because the player can see what is taken.
+// Invariants: avatars are unique across humans and bots in a room, a
+// reconnect never changes the seat look, and bots only take what the
+// humans left. Tests: test/avatar-test.js.
+
+// Purpose: return the avatar id only when it is exactly on the
+// allowlist, so junk, wrong case, and non strings all read as no ask.
+function cleanAvatar(value) {
+  return typeof value === 'string' && AVATAR_IDS.includes(value) ? value : null;
+}
+// Purpose: pick the look for a brand new seat. The requested look wins
+// when it is valid and free; an invalid, missing, or taken request
+// falls back to the first free look in AVATAR_IDS order. Rooms cap at
+// four seats and there are four looks, so a free look always exists
+// for a seat the room had room for. Returns null only if every look
+// is taken, which a legal seat can never hit.
+function avatarForNewSeat(players, requested) {
+  const taken = new Set(players.map(p => p.avatar));
+  const asked = cleanAvatar(requested);
+  if (asked && !taken.has(asked)) return asked;
+  return AVATAR_IDS.find(id => !taken.has(id)) || null;
+}
+
 function makePlayer(name) {
   return {
     id: newId(), token: newToken(), playerKey: null,
     name: String(name || 'Player').slice(0, 20),
+    avatar: null, // set when the seat is taken; see avatarForNewSeat
     ws: null, connected: false, isBot: false, personality: null,
     hand: [], bid: null, tricks: 0, _botTimer: null, _botFor: null,
     blindDecision: 'none', // none | pending | blind | look | covered
     lastChatAt: 0, lastReactionAt: 0,
   };
 }
+// Purpose: seat a bot in the first look the humans left free, named
+// for that look when the cast has a name for it. Uniqueness wins over
+// casting: if Bertha is taken, no bot is called Auntie Bertha, and if
+// a human already sits under a cast name, the bot takes a plain pool
+// name rather than doubling it. Personality still rotates by bot
+// count, exactly as before avatars, so bot play does not change.
 function makeBot(room) {
+  const avatar = avatarForNewSeat(room.players, null);
   const used = new Set(room.players.map(p => p.name));
-  let name = BOTS.BOT_NAMES.find(n => !used.has(n));
-  if (!name) name = `Bot Cousin ${room.players.filter(p => p.isBot).length + 1}`;
+  const castName = BOT_CAST_NAME_BY_AVATAR[avatar];
+  const castNames = new Set(Object.values(BOT_CAST_NAME_BY_AVATAR));
+  let name = castName && !used.has(castName) ? castName : null;
+  if (!name) name = BOTS.BOT_NAMES.find(n => !used.has(n) && !castNames.has(n));
+  if (!name) {
+    let n = room.players.filter(p => p.isBot).length + 1;
+    while (used.has(`Bot Cousin ${n}`)) n += 1;
+    name = `Bot Cousin ${n}`;
+  }
   const botCount = room.players.filter(p => p.isBot).length;
   const bot = makePlayer(name);
+  bot.avatar = avatar;
   activity.count('botSeats');
   bot.isBot = true;
   bot.personality = BOTS.PERSONALITY_ORDER[botCount % BOTS.PERSONALITY_ORDER.length];
@@ -237,7 +307,7 @@ function stateFor(room, me) {
     blindEligible: room.blindEligible,
     teamBlind: room.teamBlind,
     you: {
-      id: me.id, name: me.name, seat: mySeat,
+      id: me.id, name: me.name, avatar: me.avatar, seat: mySeat,
       team: mySeat >= 0 ? teamOf(mySeat) : null,
       blindDecision: me.blindDecision,
       hand: cardsHidden ? [] : G.sortHand(me.hand, room.settings),
@@ -251,7 +321,7 @@ function stateFor(room, me) {
       stats: me.playerKey ? { ...(statsStore[me.playerKey] || emptyStats(me.name)) } : null,
     },
     players: room.players.map((p, i) => ({
-      id: p.id, name: p.name, seat: i, team: teamOf(i),
+      id: p.id, name: p.name, avatar: p.avatar, seat: i, team: teamOf(i),
       connected: p.connected, isBot: !!p.isBot,
       personality: p.isBot ? BOTS.PERSONALITIES[p.personality].label : null,
       isHost: host && p.id === host.id,
@@ -314,6 +384,25 @@ function scheduleBot(room, bot, tag, act) {
   }, botDelay());
   if (bot._botTimer.unref) bot._botTimer.unref();
 }
+// Purpose: the public table a bot may judge from, and nothing more. Bids,
+// books, scores, bags, and completed tricks are what every person at the
+// table already saw. Completed tricks are rebuilt as seat and card only, so
+// the secret renege record filed on handTricks (who still held the led suit)
+// can never reach a bot. Hidden hands are not here at all.
+function publicBotContext(room, seat) {
+  return {
+    seat,
+    bids: room.bids.map(b => (b ? { ...b } : null)),
+    books: room.tricksWon.slice(),
+    scores: room.scores.slice(),
+    bags: room.bags.slice(),
+    playedTricks: room.handTricks.map(t => ({
+      plays: t.plays.map(play => ({ playerIdx: play.seat, card: play.card })),
+    })),
+    handNumber: room.handNumber,
+    selfBidHand: isSelfBidHand(room),
+  };
+}
 function driveBots(room) {
   for (const bot of room.players.filter(p => p.isBot)) {
     const seat = room.players.indexOf(bot);
@@ -327,7 +416,7 @@ function driveBots(room) {
     if (room.phase === 'bidding' && room.bidTurn === seat && !bot.bid) {
       scheduleBot(room, bot, `bid:${room.handNumber}:${seat}`, () => {
         if (room.phase !== 'bidding' || room.bidTurn !== seat || bot.bid) return;
-        handleMessage(room, bot, { type: 'bid', ...bidMsg(BOTS.chooseBid(bot.personality, bot.hand, room.settings)) });
+        handleMessage(room, bot, { type: 'bid', ...bidMsg(BOTS.chooseBid(bot.personality, bot.hand, room.settings, Math.random, publicBotContext(room, seat))) });
       });
     }
     if (room.phase === 'kitty' && room.kittyWinnerIdx === seat) {
@@ -345,7 +434,7 @@ function driveBots(room) {
     if (room.phase === 'playing' && room.currentTurn === seat) {
       scheduleBot(room, bot, `play:${room.handNumber}:${room.tricksWon.reduce((a, b) => a + b, 0)}:${room.trick.length}:${seat}`, () => {
         if (room.phase !== 'playing' || room.currentTurn !== seat) return;
-        const id = BOTS.chooseCard(bot.personality, bot.hand, room.trick, room.settings, room.spadesBroken, seat);
+        const id = BOTS.chooseCard(bot.personality, bot.hand, room.trick, room.settings, room.spadesBroken, seat, Math.random, publicBotContext(room, seat));
         handleMessage(room, bot, { type: 'playCard', cardId: id });
       });
     }
@@ -690,6 +779,9 @@ function handleMessage(room, player, msg) {
       if ([250, 350, 500, 750].includes(s.targetScore)) room.settings.targetScore = s.targetScore;
       if (['points', 'bestOf7'].includes(s.gameFormat)) room.settings.gameFormat = s.gameFormat;
       if (typeof s.jjdd === 'boolean') room.settings.jjdd = s.jjdd;
+      // Only the two named orders land. A bad value or a missing key from an
+      // older client leaves the table choice, or the spade default, alone.
+      if (G.JJDD_DEUCE_HIGHS.includes(s.jjddDeuceHigh)) room.settings.jjddDeuceHigh = s.jjddDeuceHigh;
       if (['off', 'highbidder', 'dealer'].includes(s.kitty)) room.settings.kitty = s.kitty;
       else if (typeof s.kitty === 'boolean') room.settings.kitty = s.kitty ? 'highbidder' : 'off';
       if (typeof s.firstHandBidsItself === 'boolean') room.settings.firstHandBidsItself = s.firstHandBidsItself;
@@ -756,6 +848,21 @@ function handleMessage(room, player, msg) {
       };
       broadcastEvent(room, { type: 'callOutResult', ...room.lastCallOut });
       if (room.phase === 'handEnd') { applyHandScore(room); break; }
+      broadcast(room);
+      break;
+    }
+    case 'setAvatar': {
+      // Changing looks is a lobby move for humans only. Unlike seating,
+      // a bad ask here is an error the player can act on, not a silent
+      // fallback: the picker already shows which looks are taken, so
+      // the server only has to hold the line on races and junk. Asking
+      // for the look already worn is fine and just rebroadcasts.
+      if (player.isBot) return fail(player, 'Bots keep the look they were seated in.');
+      if (room.phase !== 'lobby') return fail(player, 'Looks can change in the lobby, not during a game.');
+      const avatar = cleanAvatar(msg.avatar);
+      if (!avatar) return fail(player, 'Pick a look from the table.');
+      if (room.players.some(p => p !== player && p.avatar === avatar)) return fail(player, 'That look is taken at this table.');
+      player.avatar = avatar;
       broadcast(room);
       break;
     }
@@ -968,6 +1075,7 @@ wss.on('connection', ws => {
     try {
       if (msg.type === 'create') {
         player = makePlayer(msg.name);
+        player.avatar = avatarForNewSeat([], msg.avatar);
         attachPlayerId(player, msg.playerId);
         room = makeRoom(player);
         player.ws = ws; player.connected = true;
@@ -985,6 +1093,9 @@ wss.on('connection', ws => {
         if (msg.token) seatPlayer = room.players.find(p => p.token === msg.token);
         if (!seatPlayer && msg.name) seatPlayer = room.players.find(p => !p.connected && !p.isBot && p.name.toLowerCase() === String(msg.name).toLowerCase());
         if (seatPlayer) {
+          // A reclaimed seat keeps its look. Whatever avatar the client
+          // sent this time is ignored, so a reconnect can never steal a
+          // look or shuffle faces mid room.
           player = seatPlayer;
           if (msg.playerId) attachPlayerId(player, msg.playerId);
           player.ws = ws; player.connected = true;
@@ -996,6 +1107,10 @@ wss.on('connection', ws => {
         if (room.phase !== 'lobby') { ws.send(JSON.stringify({ type: 'error', message: 'That game already started. Rejoin with the same name to reclaim your seat.' })); return; }
         if (room.players.length >= 4) { ws.send(JSON.stringify({ type: 'error', message: 'That room is full (4 players).' })); return; }
         player = makePlayer(msg.name);
+        // First come keeps the look. A taken, invalid, or missing ask
+        // (older clients send none) seats the player in the first free
+        // look instead of refusing the join.
+        player.avatar = avatarForNewSeat(room.players, msg.avatar);
         attachPlayerId(player, msg.playerId);
         player.ws = ws; player.connected = true;
         room.players.push(player);

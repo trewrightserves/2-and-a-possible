@@ -5,7 +5,8 @@
  * and one mute switch the player owns.
  * How to test: play a hand with sound on, then mute and play another trick.
  *
- * Module purpose: card snap, trick collect, cut, bid, and Boston should feel
+ * Module purpose: card snap, trick collect, cut, bid, your turn, and Boston
+ * should feel
  * like a family table without bought or downloaded samples.
  * Flow: nothing exists until the first user interaction, because browsers
  * rightly refuse surprise audio. App.js then names moments, never samples.
@@ -35,6 +36,9 @@ export function wakeSound() {
   if (context.state === 'suspended') context.resume().catch(() => {});
   return context.state;
 }
+
+/* Purpose: report the mute state without changing it, for a toggle label. */
+export function isMuted() { return muted; }
 
 /* Purpose: turn all table sound off or on and report the new state. */
 export function setMuted(next) {
@@ -88,6 +92,11 @@ export function playSound(name) {
   } else if (name === 'bid') {
     tone(now, 330, 0.18, 0.12);
     tone(now + 0.08, 495, 0.22, 0.1);
+  } else if (name === 'turn') {
+    // Your move: a soft rising pair, warm and short. It can land many
+    // times in a hand, so it stays quieter than a bid and never buzzes.
+    tone(now, 440, 0.16, 0.07);
+    tone(now + 0.09, 660, 0.2, 0.06);
   } else if (name === 'boston') {
     [262, 330, 392, 523, 659].forEach((f, i) => tone(now + i * 0.11, f, 0.55, 0.14, 'triangle'));
     [0, 0.12, 0.24, 0.4].forEach((offset) => noiseBurst(now + offset, 0.1, 4200, 0.12));

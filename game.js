@@ -1,14 +1,41 @@
+/*
+ * game.js: pure Spades game logic for 2 and a Possible.
+ *
+ * Parts: cards and decks, House Rule readings, trump ranking, trick winner,
+ * legal cards, bids, hand scoring, hand end outcomes, and hand sorting.
+ * How to test: node test/jjdd-bots-test.js, plus npm test from the app root.
+ *
+ * Module purpose: hold every rule in one place with no server state, so the
+ * multiplayer server, the solo table, the bots, and the tests all judge a
+ * card the exact same way.
+ * Flow: callers pass settings in, these functions answer, nothing is stored.
+ * Invariants: trumpPower is the single source for trump order, including
+ * which JJDD deuce rides higher. Sorting, bots, trick winner, and cut
+ * detection inherit it and never rank a deuce on their own. Settings without
+ * a JJDD deuce choice, or with a bad one, read as the original spade high
+ * order, so older clients and saved settings keep their game.
+ * Test location: test/jjdd-bots-test.js and test/e2e-test.js.
+ */
 'use strict';
-// 2 and a Possible: pure Spades game logic (deck, ranking, tricks, scoring).
-// No server state lives here, so the test suite can import these functions
-// directly and assert exact math.
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const SUIT_LABEL = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs', J: 'Joker' };
 const RANK_LABEL = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+// The JJDD deuce choice a table may make. Spade high is the original order
+// and stays the default. Diamond high swaps only the two deuces.
+const JJDD_DEUCE_HIGHS = Object.freeze(['spade', 'diamond']);
+// Trump power steps for the four cards above the Ace. Wide steps keep them
+// clear of plain ranks, which top out at 14.
+const BIG_JOKER_POWER = 1000;
+const LITTLE_JOKER_POWER = 990;
+const HIGH_DEUCE_POWER = 980;
+const LOW_DEUCE_POWER = 970;
 
+// Purpose: short face label for a rank, so 11 reads J and 7 stays 7.
 function rankLabel(rank) { return RANK_LABEL[rank] || String(rank); }
 
+// Purpose: build one card object with a stable id and a plain label.
+// extra carries the joker name for the two jokers, nothing else.
 function makeCard(suit, rank, extra) {
   const card = { suit, rank };
   if (extra) Object.assign(card, extra);
@@ -26,6 +53,13 @@ function kittyMode(settings) {
   const k = settings && settings.kitty;
   if (k === 'dealer' || k === 'highbidder' || k === 'off') return k;
   return k === true ? 'highbidder' : 'off';
+}
+
+// Purpose: read which JJDD deuce rides higher at this table. Only the exact
+// word diamond changes the order. A missing key from an older client, or any
+// bad value, keeps the original spade high order.
+function jjddDeuceHigh(settings) {
+  return settings && settings.jjddDeuceHigh === 'diamond' ? 'diamond' : 'spade';
 }
 
 // Builds the deck for the active House Rules.
@@ -53,7 +87,9 @@ function buildDeck(settings) {
   return deck;
 }
 
+// Purpose: cards each player holds. The high bidder kitty holds 4 back.
 function handSizeFor(settings) { return kittyMode(settings) === 'highbidder' ? 12 : 13; }
+// Purpose: cards in the kitty for the active mode, zero when it is off.
 function kittySizeFor(settings) {
   const m = kittyMode(settings);
   return m === 'highbidder' ? 4 : m === 'dealer' ? 2 : 0;
@@ -67,15 +103,23 @@ function effectiveSuit(card, settings) {
   if (settings && settings.jjdd && card.rank === 2 && (card.suit === 'S' || card.suit === 'D')) return 'S';
   return card.suit;
 }
+// Purpose: true when a card counts as trump under the active rules.
 function isTrump(card, settings) { return effectiveSuit(card, settings) === 'S'; }
 
-// Power of a card inside the trump suit. Higher wins.
-// JJDD order: Big Joker > Little Joker > 2 of Spades > 2 of Diamonds > Ace of Spades > ... > 3 of Spades.
+// Purpose: power of a card inside the trump suit. Higher wins. This is the
+// single source for trump order, so sorting, bots, trick winner, and cut
+// detection all inherit the table choice without ranking a deuce themselves.
+// JJDD spade high (the default): Big Joker, Little Joker, 2 of Spades,
+// 2 of Diamonds, Ace of Spades on down.
+// JJDD diamond high: Big Joker, Little Joker, 2 of Diamonds, 2 of Spades,
+// Ace of Spades on down. Only the two deuces swap.
 function trumpPower(card, settings) {
-  if (card.joker === 'BIG') return 1000;
-  if (card.joker === 'LITTLE') return 990;
-  if (settings && settings.jjdd && card.rank === 2 && card.suit === 'S') return 980;
-  if (settings && settings.jjdd && card.rank === 2 && card.suit === 'D') return 970;
+  if (card.joker === 'BIG') return BIG_JOKER_POWER;
+  if (card.joker === 'LITTLE') return LITTLE_JOKER_POWER;
+  if (settings && settings.jjdd && card.rank === 2 && (card.suit === 'S' || card.suit === 'D')) {
+    const highSuit = jjddDeuceHigh(settings) === 'diamond' ? 'D' : 'S';
+    return card.suit === highSuit ? HIGH_DEUCE_POWER : LOW_DEUCE_POWER;
+  }
   return card.rank; // Ace of Spades = 14 down to the lowest spade
 }
 
@@ -205,6 +249,8 @@ function bidValue(bid) {
   return 0; // nil and blindCovered
 }
 
+// Purpose: read a client bid message into a bid object, or null when the
+// message names no bid the game accepts. Blind bids have their own route.
 function parseBid(msg) {
   if (!msg || typeof msg !== 'object') return null;
   if (msg.bidKind === 'nil') return { kind: 'nil' };
@@ -214,6 +260,7 @@ function parseBid(msg) {
   return null;
 }
 
+// Purpose: plain words for a bid, for score sheets and seat plates.
 function bidLabel(bid) {
   if (!bid) return 'no bid';
   if (bid.kind === 'nil') return 'Nil';
@@ -346,7 +393,8 @@ function sortHand(hand, settings) {
 }
 
 module.exports = {
-  SUITS, SUIT_LABEL, buildDeck, kittyMode, handSizeFor, kittySizeFor,
+  SUITS, SUIT_LABEL, JJDD_DEUCE_HIGHS, jjddDeuceHigh,
+  buildDeck, kittyMode, handSizeFor, kittySizeFor,
   effectiveSuit, isTrump, trumpPower, trickWinner, isCutTrick, evaluateHandEnd, legalCards,
   bidValue, parseBid, bidLabel, scoreTeam, scoreSelfBidTeam, adjustTeamTricks, sortHand, rankLabel,
 };

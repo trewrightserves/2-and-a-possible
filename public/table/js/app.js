@@ -76,7 +76,16 @@ let pollTimer = null;
 let pollBusy = false;
 // Production defaults, changed only on the settings screen before a deal.
 let chosenSettings = { targetScore: 500, gameFormat: 'points', jjdd: false,
-  kitty: 'off', firstHandBidsItself: false, blindBids: false };
+  jjddDeuceHigh: 'spade', kitty: 'off', firstHandBidsItself: false, blindBids: false };
+
+/* Purpose: the top of the JJDD trump order in plain words. Only the exact
+ * word diamond swaps the deuces, the same way the engine reads it. This
+ * names the order for the player. It never ranks a card. */
+function jjddOrderText(high) {
+  return high === 'diamond'
+    ? 'Big Joker, Little Joker, 2 of Diamonds, 2 of Spades, then the Ace'
+    : 'Big Joker, Little Joker, 2 of Spades, 2 of Diamonds, then the Ace';
+}
 
 /* Purpose: stand in for the 3D room when WebGL cannot start at all. Every
  * method the app calls is here, so play continues on the DOM table alone. */
@@ -467,7 +476,7 @@ function scoreRow(s, team) {
 function settingsPanel(panel) {
   const c = chosenSettings;
   const format = c.gameFormat === 'bestOf7' ? 'bestOf7' : String(c.targetScore);
-  const toggle = (key, label, note) => `<label class="rule"><span><strong>${label}</strong><small>${note}</small></span>
+  const toggle = (key, label, note) => `<label class="rule"><span><strong>${label}</strong><small data-rule-note="${key}">${note}</small></span>
     <input type="checkbox" data-rule="${key}" ${c[key] ? 'checked' : ''}></label>`;
   panel.className = 'center settings';
   panel.innerHTML = `<div class="kicker">Solo Table Preview · You and the bots</div>
@@ -476,18 +485,34 @@ function settingsPanel(panel) {
     <label class="rule"><span><strong>Match</strong><small>Points race or first to 4 rounds</small></span>
       <select id="set-format">${[['250','To 250'],['350','To 350'],['500','To 500'],['750','To 750'],['bestOf7','Best of 7']]
         .map(([v,l]) => `<option value="${v}" ${format === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${toggle('jjdd','Joker Joker Deuce Deuce','Jokers and both deuces ride high')}
+    ${toggle('jjdd','Joker Joker Deuce Deuce', jjddOrderText(c.jjddDeuceHigh))}
+    <label class="rule"><span><strong>Which deuce is high?</strong><small id="jjdd-deuce-note">${c.jjdd ? `At this table: ${jjddOrderText(c.jjddDeuceHigh)}` : 'Turn on Joker Joker Deuce Deuce to pick'}</small></span>
+      <select id="set-jjdd-deuce" aria-label="Which JJDD deuce is high" ${c.jjdd ? '' : 'disabled'}>${[['spade','2 of Spades'],['diamond','2 of Diamonds']]
+        .map(([v,l]) => `<option value="${v}" ${c.jjddDeuceHigh === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="rule"><span><strong>Kitty</strong><small>High bidder 4, or dealer trades 2</small></span>
       <select id="set-kitty">${[['off','Off'],['highbidder','High bidder'],['dealer','Dealer']]
         .map(([v,l]) => `<option value="${v}" ${c.kitty === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${toggle('firstHandBidsItself','First Hand Bids Itself','Hand 1 scores what it takes')}
     ${toggle('blindBids','Blind Bids','Down 100, call it before you look')}
     <button class="primary" id="start" type="button">Deal me in</button>
-    <div class="fine">Renege Call Outs and multiplayer stay in the classic game. These bots follow suit.</div>`;
+    <div class="fine">Renege Call Outs live in multiplayer rooms. These solo bots follow suit.</div>`;
   panel.hidden = false;
   /* Purpose: keep chosen rules without rerendering under the player's finger. */
+  /* Purpose: keep the deuce selector and its order words on the choice just
+   * made, in place, so the panel never rerenders under the player's finger. */
+  const showJjddChoice = () => {
+    panel.querySelector('#set-jjdd-deuce').disabled = !chosenSettings.jjdd;
+    panel.querySelector('[data-rule-note="jjdd"]').textContent =
+      jjddOrderText(chosenSettings.jjddDeuceHigh);
+    panel.querySelector('#jjdd-deuce-note').textContent = chosenSettings.jjdd
+      ? `At this table: ${jjddOrderText(chosenSettings.jjddDeuceHigh)}`
+      : 'Turn on Joker Joker Deuce Deuce to pick';
+  };
   panel.querySelectorAll('[data-rule]').forEach((input) => input.addEventListener('change',
-    () => { chosenSettings[input.dataset.rule] = input.checked; }));
+    () => { chosenSettings[input.dataset.rule] = input.checked; showJjddChoice(); }));
+  panel.querySelector('#set-jjdd-deuce').addEventListener('change', (e) => {
+    chosenSettings.jjddDeuceHigh = e.target.value; showJjddChoice();
+  });
   panel.querySelector('#set-kitty').addEventListener('change',
     (e) => { chosenSettings.kitty = e.target.value; });
   panel.querySelector('#set-format').addEventListener('change', (e) => {
@@ -548,12 +573,15 @@ function renderSheet(s) {
     box.innerHTML = `<div class="kicker">How this table works</div><h2>Real Spades, your seat</h2>
       <p>Bertha is your partner. Follow suit if you can. Spades cannot lead until broken.
       2 and a Possible counts 2, pays plus 20 at 3 books, minus 20 under 2.</p>
+      <p>${s.settings && s.settings.jjdd
+        ? `Joker Joker Deuce Deuce is on at this table: ${jjddOrderText(s.settings.jjddDeuceHigh)} of Spades on down. Both deuces count as spades.`
+        : 'Joker Joker Deuce Deuce can be set before the deal, and you pick which deuce rides higher. Tables play it both ways. Only the two deuces swap.'}</p>
       <p>A big hand sits in two rows so every card gets a thumb. Tap any card
       to lift it for a look. On your turn, legal cards rise with a gold edge
       and a marker. Tap a lifted legal card again, or Play card, to play it.
       Arrow keys walk the hand. House rules are set before the deal.
       A Boston is every book. Ten books on hand 1 wins the game.</p>
-      <p>Solo Table Preview. You play the bots here. Multiplayer and your record stay in the classic game.</p>`;
+      <p>Solo Table Preview. You play the bots here. For real players, join a room and tap Table view.</p>`;
   } else {
     const rows = (s.history || []).map((h) => `<tr><td>${h.handNumber}</td>
       <td>${h.results[0].teamTricks} books · ${h.results[0].total > 0 ? '+' : ''}${h.results[0].total}</td>
