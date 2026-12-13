@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+  index.html: the Solo Table Preview shell, served only at /table/.
+  Parts: 3D canvas, score bar, seat plates, turn banner, hand fan, and panels.
+  Run: node server.js from the app root, then open /table/. Classic stays at /.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>2 and a Possible: Solo Table Preview</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>♠</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="table" aria-label="2 and a Possible over the shoulder table">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div id="scene-fallback" hidden>
+      <p><strong>The room lights went out.</strong>
+      The table still works. Your cards, the trick line, and every control are below.
+      Prefer the classic game? <a href="/">Go to classic</a>.</p>
+    </div>
+    <div id="vignette" aria-hidden="true"></div>
+
+    <header id="scorebar">
+      <div class="team gold"><span class="team-names">You + Bertha</span><strong id="score-us">0</strong><small id="bags-us"></small></div>
+      <div id="hand-label">Solo Table Preview</div>
+      <div class="team teal"><span class="team-names">June + Peaches</span><strong id="score-them">0</strong><small id="bags-them"></small></div>
+    </header>
+
+    <div id="status" aria-live="polite"></div>
+    <div id="plates"></div>
+    <div id="banner" hidden></div>
+    <div id="notice" aria-live="polite"></div>
+
+    <section id="panel" hidden></section>
+    <section id="fan" aria-label="Your cards"></section>
+    <div id="fan-actions" hidden>
+      <button id="play-selected" type="button">Play card</button>
+    </div>
+    <nav id="controls" aria-label="Table controls">
+      <button id="sound" type="button" aria-pressed="false">Sound on</button>
+      <button id="pace" type="button">Pace: Table</button>
+      <button id="last-trick" type="button" aria-label="Last trick" hidden>Last</button>
+      <button id="scores" type="button">Scores</button>
+      <button id="help" type="button">Help</button>
+      <button id="classic" type="button" aria-label="Classic view"
+        title="Classic multiplayer game">Classic</button>
+    </nav>
+    <div id="moment" aria-live="polite" hidden></div>
+    <div id="talk" aria-live="polite" hidden></div>
+    <div id="confetti" aria-hidden="true"></div>
+    <section id="trick-review" hidden></section>
+    <section id="sheet" hidden></section>
+    <div id="toast" role="status" hidden></div>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

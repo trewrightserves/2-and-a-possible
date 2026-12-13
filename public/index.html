@@ -30,6 +30,9 @@
   input.code { text-transform:uppercase; letter-spacing:.3em; text-align:center; font-weight:700; }
   button { display:block; width:100%; padding:14px; margin:8px 0; font-size:17px; font-weight:700; border-radius:12px; border:2px solid #f5b921; background:#f5b921; color:#141414; cursor:pointer; }
   button.secondary { background:#0d0d0d; color:#f5b921; }
+  /* Solo Table Preview door: a plain link in secondary button dress. Its
+     3D code and art load only after the tap, never on this classic page. */
+  a.solo-link { display:block; width:100%; box-sizing:border-box; padding:14px; margin:8px 0; font-size:17px; font-weight:700; border-radius:12px; border:2px solid #f5b921; background:#0d0d0d; color:#f5b921; text-align:center; text-decoration:none; }
   button.small { width:auto; display:inline-block; padding:8px 12px; font-size:14px; margin:4px 2px; }
   button:disabled { opacity:.45; cursor:default; }
   .code-big { font-size:40px; letter-spacing:.3em; text-align:center; color:#f5b921; font-weight:800; margin:6px 0; }
@@ -296,6 +299,8 @@
         <div class="cast-seat"><span class="medallion-wrap big tm-opp"><img class="medallion pos-junebug" src="characters/char-junebug-final.webp" alt="Uncle June Bug portrait"></span><span class="cast-name">Uncle June Bug</span><span class="cast-sub">right seat</span></div>
       </div>
     </div>
+    <a class="solo-link" href="/table/">Solo Table Preview</a>
+    <p class="muted">New: sit at the 3D table against the bots. Multiplayer and your record stay right here in the classic game.</p>
     <button id="btn-record" class="secondary">My Record</button>
     <button id="btn-howto" class="secondary">How to Play</button>
     <div id="howto" class="card-panel howto hidden">

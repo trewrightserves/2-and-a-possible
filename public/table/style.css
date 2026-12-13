@@ -1,0 +1,437 @@
+/*
+ * style.css: phone first table interface over the 3D room.
+ *
+ * Parts: shell and felt fallback, score bar, one row of controls, status,
+ * seat plates, turn banner and trick line, the card hand, panels, moments
+ * and table talk, settings and sheets, landscape, reduced motion.
+ * How to test: a full deal at 390 by 844 and 844 by 390, plus screenshots.
+ *
+ * Module purpose: keep the game readable and tappable on a phone, with the
+ * room serving the cards and never the other way round.
+ * Flow: score and controls hold the top in two short rows, the trick owns
+ * the middle, and the hand owns the bottom at a height app.js sets from
+ * the real card count.
+ * Invariants: nothing truncates, speech never lands on the status pill,
+ * confetti falls behind score text, legal cards say so with lift, edge,
+ * and a marker rather than color alone, and safe areas are always paid.
+ * Design: warm room, deep felt green, cream type, gold for your team and
+ * action, teal only for the opponents. One family, two weights, no
+ * decoration without a job.
+ * Test location: screenshot scenarios at phone sizes, then a real phone.
+ */
+
+:root {
+  --cream: #f6ead2;
+  --ink: #17110b;
+  --panel: rgba(20, 14, 9, 0.92);
+  --gold: #e9b84f;
+  --teal: #62c7bc;
+  --felt: #0c3d2c;
+  --line: rgba(246, 234, 210, 0.28);
+  --fan-height: 180px; /* app.js resets this from the real hand every render */
+  --top: max(6px, env(safe-area-inset-top));
+  --left: max(6px, env(safe-area-inset-left));
+  --right: max(6px, env(safe-area-inset-right));
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1c110a; }
+body { font-family: Georgia, "Times New Roman", serif; color: var(--cream); }
+button { font: inherit; cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: default; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Shell, room, and the felt that stands in when WebGL is gone. */
+#table { position: fixed; inset: 0; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#scene-fallback {
+  position: absolute; inset: 0; z-index: 5;
+  background: radial-gradient(ellipse at 50% 46%, #14533c 0%, var(--felt) 55%, #1c110a 100%);
+}
+#scene-fallback p {
+  position: absolute; left: 50%; top: 30%; transform: translateX(-50%);
+  width: min(86vw, 360px); margin: 0; text-align: center;
+  font-size: 14px; line-height: 1.5; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px;
+}
+#vignette {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, transparent 52%, rgba(10, 5, 2, 0.42) 100%);
+}
+
+/* Score bar. Names get their own line so a score and bags never truncate. */
+#scorebar {
+  position: absolute; top: var(--top); left: var(--left); right: var(--right);
+  display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: stretch;
+  z-index: 20; pointer-events: none;
+}
+.team {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 5px 9px 6px; display: flex; flex-wrap: wrap; align-items: baseline;
+  column-gap: 7px; min-width: 0; backdrop-filter: blur(6px);
+}
+.team.teal { flex-direction: row-reverse; text-align: right; }
+.team-names {
+  flex: 1 0 100%; font-size: 9.5px; letter-spacing: 0.08em;
+  text-transform: uppercase; white-space: nowrap;
+}
+.team.gold .team-names { color: var(--gold); }
+.team.teal .team-names { color: var(--teal); }
+.team strong { font-size: 20px; line-height: 1.05; }
+.team small { font-size: 10.5px; opacity: 0.88; white-space: nowrap; }
+#hand-label {
+  align-self: center; max-width: 108px; text-align: center;
+  font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.35;
+  background: rgba(20, 14, 9, 0.82); border: 1px solid var(--line);
+  padding: 6px 8px; border-radius: 14px;
+}
+
+/* One row of controls, Classic included. Nothing wraps to a second row. */
+#controls {
+  position: absolute; z-index: 36; left: var(--left); right: var(--right);
+  top: calc(var(--top) + 52px);
+  display: flex; gap: 4px; flex-wrap: nowrap; justify-content: center;
+}
+#controls button {
+  background: rgba(20, 14, 9, 0.82); color: var(--cream);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 8px; font-size: 11px; min-height: 36px; white-space: nowrap;
+  backdrop-filter: blur(6px);
+}
+
+/* Status holds its own line under the controls, and speech sits below it,
+   so a bubble can never cover the books again. */
+#status {
+  position: absolute; z-index: 19; left: 50%; top: calc(var(--top) + 94px);
+  transform: translateX(-50%); font-size: 11.5px; max-width: 96vw; text-align: center;
+  background: rgba(20, 14, 9, 0.85); border: 1px solid var(--line);
+  padding: 4px 11px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+}
+#status:empty { display: none; }
+#talk {
+  position: absolute; z-index: 34; left: 50%; top: calc(var(--top) + 128px);
+  transform: translateX(-50%); background: rgba(246, 234, 210, 0.96); color: #2a1a0d;
+  border-radius: 14px; padding: 7px 13px; font-size: 13px; font-style: italic;
+  text-align: center; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  pointer-events: none; max-width: 92vw;
+}
+
+/* Seat plates, kept near their bodies and off the trick. Heads pass:
+   plates are a little slimmer and sit at chest height, below every chin
+   in every pose. At 390 by 844 the side plates run about y 384 to 418,
+   under June Bug's cut chin at 383 and above the side trick cards at
+   440; Bertha's runs about 337 to 371, under her Boston chin at 325 and
+   above her trick card at 420. The test asserts the projected heads
+   against these boxes. Yours is anchored over the hand. */
+.plate {
+  position: absolute; z-index: 15; transform: translate(-50%, -50%);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 1px 7px 2px; text-align: center; pointer-events: none;
+  backdrop-filter: blur(6px); transition: box-shadow 200ms ease, border-color 200ms ease;
+  width: max-content; /* a plate near an edge must not squeeze its meta line */
+}
+.plate .name { font-size: 11px; line-height: 1.25; font-weight: 700; white-space: nowrap; }
+.plate .name .partner {
+  font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold);
+}
+.plate .meta { font-size: 10px; letter-spacing: 0.02em; opacity: 0.92; line-height: 1.3; }
+.plate.gold { border-color: rgba(233, 184, 79, 0.7); }
+.plate.teal { border-color: rgba(98, 199, 188, 0.65); }
+.plate.active { box-shadow: 0 0 0 2px var(--gold), 0 6px 24px rgba(233, 184, 79, 0.35); }
+/* V6 bodies: plates leave the chest and sit on the rail line, slimmer,
+   so shoulders, torsos, and arms are the picture and the chip is a label
+   under them. Identity, bid, and books stay on every plate. */
+.plate[data-seat="2"] { left: 50%; top: 45.5%; max-width: 76vw; }
+.plate[data-seat="1"] { left: 18%; top: 50%; max-width: 40vw; }
+.plate[data-seat="3"] { left: 82%; top: 50%; max-width: 40vw; }
+.plate[data-seat="0"] {
+  left: var(--left); top: auto; transform: none; text-align: left;
+  bottom: calc(var(--fan-height) + 6px + env(safe-area-inset-bottom)); max-width: 54vw;
+}
+
+/* Turn banner and trick line: one stack over the hand, never two copies
+   of the same words, and clear of the cards on the felt. */
+#banner {
+  position: absolute; z-index: 25; left: 50%;
+  bottom: calc(var(--fan-height) + 80px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); background: rgba(12, 22, 17, 0.94);
+  border: 1.5px solid var(--gold); color: var(--gold); border-radius: 10px;
+  padding: 6px 20px; font-size: 16px; font-weight: 700; letter-spacing: 0.18em;
+  pointer-events: none; white-space: nowrap;
+}
+#notice {
+  position: absolute; z-index: 18; left: 50%;
+  bottom: calc(var(--fan-height) + 50px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); font-size: 13px; text-align: center;
+  background: rgba(20, 14, 9, 0.85); border: 1px solid var(--line);
+  padding: 4px 13px; border-radius: 999px; pointer-events: none;
+  max-width: 94vw; white-space: nowrap;
+}
+
+/* The hand. Straight cards in one row or two tiers, app.js owns the math.
+   Legal reads four ways: lifted, gold edge, a marker over the top, and
+   the rest of the hand eased back but still readable. */
+#fan {
+  position: absolute; z-index: 30; left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom);
+  height: var(--fan-height); pointer-events: none; overflow: visible;
+}
+.fan-card {
+  position: absolute; padding: 0; border: 0; background: none;
+  pointer-events: auto; touch-action: manipulation;
+  transition: transform 180ms ease, filter 180ms ease;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
+}
+.fan-card img { display: block; width: 100%; height: auto; border-radius: 7px; }
+.fan-card.dim { filter: brightness(0.68) saturate(0.75) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5)); }
+.fan-card.legal img { box-shadow: 0 0 0 3px rgba(233, 184, 79, 0.95); }
+.fan-card.legal::after {
+  content: "▼"; position: absolute; left: 22px; top: -13px; transform: translateX(-50%);
+  color: var(--gold); font-size: 10px; text-shadow: 0 1px 4px #000; pointer-events: none;
+}
+.fan-card.selected img { box-shadow: 0 0 0 3px var(--gold), 0 14px 28px rgba(0, 0, 0, 0.55); }
+#fan-actions {
+  position: absolute; z-index: 35; right: var(--right);
+  bottom: calc(var(--fan-height) + 6px + env(safe-area-inset-bottom));
+}
+#play-selected, .primary {
+  background: linear-gradient(180deg, #f0c35c, #c8922e); color: #241503;
+  border: 1px solid #7d5a14; border-radius: 999px; padding: 11px 20px;
+  min-height: 44px; font-weight: 700; letter-spacing: 0.04em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+
+/* Panels: bid, blind, kitty, score, game over, settings. */
+#panel {
+  position: absolute; z-index: 40; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--fan-height) + 10px + env(safe-area-inset-bottom));
+  width: min(94vw, 440px); max-height: calc(100dvh - var(--fan-height) - 24px);
+  overflow-y: auto; background: var(--panel);
+  border: 1px solid rgba(233, 184, 79, 0.5); border-radius: 20px; padding: 16px;
+  backdrop-filter: blur(10px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+#panel.center {
+  bottom: auto; top: 50%; transform: translate(-50%, -50%);
+  max-height: calc(100dvh - 20px);
+}
+/* A Boston earns the room first: the score sits low so Bertha can celebrate,
+   and confetti falls behind this panel, never over its numbers. */
+#panel.center.celebration { top: auto; bottom: 3%; transform: translateX(-50%); }
+#panel h1 { font-size: 28px; line-height: 1.05; margin: 2px 0 8px; font-weight: 700; }
+#panel h2 { font-size: 20px; margin: 0 0 6px; }
+#panel p { margin: 6px 0 14px; font-size: 14px; line-height: 1.45; opacity: 0.94; }
+#panel .kicker, #sheet .kicker {
+  font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold);
+}
+.bid-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0; }
+.bid-grid.blind-grid { grid-template-columns: repeat(5, 1fr); }
+.bid-grid button, .bid-special button {
+  min-height: 46px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(246, 234, 210, 0.08); color: var(--cream); font-weight: 700;
+}
+.bid-grid button:active, .bid-special button:active { background: rgba(233, 184, 79, 0.3); }
+.bid-special { display: grid; grid-template-columns: 1fr 1.6fr; gap: 6px; }
+.bid-special .possible { border-color: var(--gold); color: var(--gold); }
+.score-rows { text-align: left; margin: 12px 0; display: grid; gap: 8px; }
+.score-row {
+  border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+}
+.score-row strong { font-size: 22px; }
+.score-row .detail { grid-column: 1 / -1; font-size: 12.5px; opacity: 0.9; line-height: 1.4; }
+.score-row.gold { border-color: rgba(233, 184, 79, 0.65); }
+.score-row.teal { border-color: rgba(98, 199, 188, 0.6); }
+.big-word { font-size: 32px; letter-spacing: 0.12em; color: var(--gold); margin: 4px 0; }
+
+/* Settings. Dark and gold all the way down, checkboxes included. */
+#panel.settings { padding: 15px 18px; }
+#panel.settings h1 { font-size: 25px; margin-bottom: 2px; }
+#panel.settings p { margin-bottom: 8px; }
+.rule {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  text-align: left; border: 1px solid var(--line); border-radius: 13px;
+  padding: 8px 11px; margin: 6px 0; min-height: 48px;
+}
+.rule strong, .rule small { display: block; }
+.rule strong { font-size: 13.5px; }
+.rule small { font-size: 10.5px; opacity: 0.82; margin-top: 1px; }
+.rule input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative;
+  width: 26px; height: 26px; flex: 0 0 auto; margin: 0; cursor: pointer;
+  background: #241708; border: 1.5px solid rgba(233, 184, 79, 0.75); border-radius: 7px;
+}
+.rule input[type="checkbox"]:checked { background: linear-gradient(180deg, #f0c35c, #c8922e); }
+.rule input[type="checkbox"]:checked::after {
+  content: "✓"; position: absolute; inset: 0; display: grid; place-items: center;
+  color: #241503; font-size: 17px; font-weight: 700;
+}
+.rule select {
+  font: inherit; font-size: 12.5px; color: var(--cream); background: #2a1c10;
+  border: 1px solid rgba(233, 184, 79, 0.6); border-radius: 999px; padding: 8px;
+  min-height: 38px;
+}
+#panel.settings .primary { margin-top: 9px; }
+.fine { font-size: 10.5px; opacity: 0.78; margin-top: 8px; line-height: 1.35; }
+/* Settings owns the screen: no orphan badge or fan behind the modal. */
+body.settings-open #plates, body.settings-open #banner, body.settings-open #notice,
+body.settings-open #status, body.settings-open #fan, body.settings-open #fan-actions {
+  display: none !important;
+}
+/* A panel over the hand replaces the badge, banner, and trick line it covers. */
+body.panel-open .plate[data-seat="0"], body.panel-open #banner, body.panel-open #notice {
+  display: none !important;
+}
+
+/* Kitty picks. A picked card lifts, rings gold, and wears a check. */
+.kitty-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 10px 0; }
+.kitty-grid button { position: relative; padding: 0; border: 0; background: none; border-radius: 7px; }
+.kitty-grid img, .kitty-seen img { width: 100%; display: block; border-radius: 6px; }
+.kitty-grid button.picked { box-shadow: 0 0 0 3px var(--gold); transform: translateY(-4px); }
+.kitty-grid button.picked::after {
+  content: "✓"; position: absolute; right: -3px; top: -7px; width: 18px; height: 18px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--gold); color: #241503; font-size: 12px; font-weight: 700;
+}
+.kitty-seen {
+  display: flex; gap: 7px; justify-content: center; align-items: center;
+  font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold);
+}
+.kitty-seen img { width: 46px; }
+
+/* Help and score sheet. */
+#sheet {
+  position: absolute; z-index: 48; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(94vw, 440px); max-height: calc(100dvh - 20px); overflow-y: auto;
+  background: var(--panel); border: 1px solid rgba(233, 184, 79, 0.55); border-radius: 20px;
+  padding: 18px; text-align: center; backdrop-filter: blur(10px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+#sheet p { font-size: 14px; line-height: 1.5; text-align: left; }
+#sheet table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 10px 0; }
+#sheet th, #sheet td { border-bottom: 1px solid var(--line); padding: 7px 4px; }
+#sheet button, #change-rules {
+  margin: 6px 4px 0; background: none; color: var(--gold);
+  border: 1px solid var(--gold); border-radius: 999px; padding: 8px 15px;
+  min-height: 40px; font-weight: 700;
+}
+
+/* Moments, confetti, the thrown card, last trick, and toasts. */
+#moment {
+  position: absolute; z-index: 45; left: 50%; top: 24%; transform: translateX(-50%);
+  color: var(--gold); font-size: clamp(17px, 4.8vw, 38px); font-weight: 700;
+  letter-spacing: 0.08em; white-space: nowrap; pointer-events: none; max-width: 96vw;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85), 0 0 34px rgba(233, 184, 79, 0.55);
+}
+#moment.show { animation: moment-rise 1250ms ease both; }
+@keyframes moment-rise {
+  0% { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.94); }
+  16% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+}
+/* Behind panels and sheets on purpose: a Boston score reads clean. */
+#confetti { position: absolute; inset: 0; z-index: 33; overflow: hidden; pointer-events: none; }
+#confetti span {
+  position: absolute; top: -4%; width: 8px; height: 13px; border-radius: 2px;
+  animation-name: confetti-fall; animation-timing-function: linear; animation-fill-mode: both;
+}
+@keyframes confetti-fall {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(var(--drift), 108vh) rotate(var(--spin)); opacity: 0; }
+}
+.thrown-card {
+  position: fixed; z-index: 80; padding: 0; border: 0; background: none; pointer-events: none;
+  transition: transform 270ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.55));
+}
+.thrown-card img { display: block; width: 100%; border-radius: 7px; }
+#trick-review {
+  position: absolute; z-index: 46; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--fan-height) + 12px + env(safe-area-inset-bottom));
+  width: min(94vw, 400px); background: var(--panel);
+  border: 1px solid rgba(233, 184, 79, 0.55); border-radius: 18px; padding: 13px;
+  text-align: center; backdrop-filter: blur(10px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.review-title { font-size: 13px; letter-spacing: 0.06em; margin-bottom: 9px; }
+.review-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.review-cards figure { margin: 0; }
+.review-cards img { width: 100%; display: block; border-radius: 6px; }
+.review-cards figure.won img { box-shadow: 0 0 0 3px var(--gold); }
+.review-cards figcaption { font-size: 10.5px; margin-top: 4px; opacity: 0.92; }
+#trick-review button {
+  margin-top: 10px; background: none; color: var(--gold); border: 1px solid var(--gold);
+  border-radius: 999px; padding: 7px 18px; min-height: 40px; font-weight: 700;
+}
+#toast {
+  position: absolute; z-index: 60; left: 50%; top: calc(var(--top) + 128px);
+  transform: translateX(-50%); background: #2a140d; border: 1px solid #b96a4a;
+  color: #ffd9c4; border-radius: 12px; padding: 10px 14px; font-size: 13px;
+  max-width: 92vw; text-align: center;
+}
+
+/* A short portrait phone compresses the room, so the same chest line in
+   percent would ride up over chins. Plates step down; the trick still
+   clears them, which the heads test asserts at 375 by 667. */
+@media (orientation: portrait) and (max-height: 720px) {
+  .plate[data-seat="2"] { top: 46.5%; }
+  .plate[data-seat="1"], .plate[data-seat="3"] { top: 51.5%; }
+}
+
+/*
+ * A phone on its side, genuinely playable rather than a shrunk portrait.
+ * Width pays for one row of cards, so height goes to the trick: a short
+ * score bar, controls and status sharing one line, plates at the bodies
+ * and edges, compact panels that scroll inside themselves.
+ */
+@media (orientation: landscape) and (max-height: 560px) {
+  #scorebar { grid-template-columns: 196px auto 196px; justify-content: space-between; }
+  .team { padding: 3px 9px 4px; }
+  .team strong { font-size: 17px; }
+  #controls { top: calc(var(--top) + 46px); right: auto; justify-content: flex-start; }
+  #controls button { min-height: 32px; padding: 4px 8px; }
+  #status {
+    top: calc(var(--top) + 48px); left: auto; right: var(--right); transform: none;
+  }
+  #talk { top: calc(var(--top) + 86px); }
+  #toast { top: calc(var(--top) + 86px); }
+  #moment { top: 30%; }
+  /* Heads pass: at 844 by 390 Bertha's chin projects near y 113 and her
+     Boston chin near 127, so her plate sits at chest height about 131 to
+     165, above her trick card at 196. The side seats spread in scene.js,
+     their plates follow out, and both stay under the cut chins and above
+     the side trick cards at 212. */
+  .plate[data-seat="2"] { top: 42%; max-width: 40vw; }
+  .plate[data-seat="1"] { left: 30%; top: 53%; max-width: 26vw; }
+  .plate[data-seat="3"] { left: 70%; top: 53%; max-width: 26vw; }
+  .plate[data-seat="0"] { max-width: 30vw; }
+  /* Banner and trick line take the quiet wall under the status pill. Over
+     the hand they landed dead center on the trick in a short frame. */
+  #banner {
+    top: calc(var(--top) + 84px); bottom: auto; left: auto; right: var(--right);
+    transform: none; font-size: 13px; padding: 4px 14px;
+  }
+  #notice {
+    top: calc(var(--top) + 120px); bottom: auto; left: auto; right: var(--right);
+    transform: none; max-width: 38vw;
+  }
+  #panel { width: min(56vw, 440px); padding: 11px 14px; }
+  #panel h1 { font-size: 22px; }
+  #panel h2 { font-size: 17px; }
+  #panel p { font-size: 12.5px; margin: 4px 0 8px; }
+  .bid-grid { margin: 6px 0; }
+  .bid-grid button, .bid-special button { min-height: 38px; }
+  #panel.settings { width: min(72vw, 480px); }
+  #panel.kitty-panel { width: min(88vw, 560px); }
+  .kitty-grid { grid-template-columns: repeat(8, 1fr); }
+  .rule { min-height: 42px; padding: 5px 10px; }
+  #sheet { width: min(80vw, 480px); }
+  #trick-review { width: min(50vw, 360px); padding: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fan-card, .plate, .thrown-card { transition: none; }
+  #moment.show, #confetti span { animation: none; }
+  #moment { opacity: 1; }
+}

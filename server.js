@@ -9,6 +9,9 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const G = require('./game');
 const BOTS = require('./bots');
+// Solo Table Preview: isolated /table/ routes in table-server.js. It
+// shares only game.js and bots.js rules, never rooms, sockets, or records.
+const { handleTable } = require('./table-server');
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const BOT_DELAY_MIN_MS = parseInt(process.env.BOT_DELAY_MIN_MS || '900', 10);
@@ -918,6 +921,9 @@ function handleMessage(room, player, msg) {
 // ---------- HTTP ----------
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  // The solo table claims /table and below only. Everything else, classic
+  // first, runs exactly as it did before the preview existed.
+  if (handleTable(req, res, url)) return;
   if (url.pathname === '/stats') {
     const key = process.env.STATS_KEY;
     if (req.method !== 'GET' || !key || url.searchParams.get('key') !== key) {
