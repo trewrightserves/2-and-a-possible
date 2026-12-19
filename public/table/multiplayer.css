@@ -122,6 +122,15 @@
 #mp-table[data-panel="action"] #mp-banner, #mp-table[data-panel="action"] .mp-plate[data-rel="0"] { visibility:hidden; }
 body.mp-open #toast { z-index:60; }
 body.mp-open #chat-pill { display:none; }
+/* Narrow phones: team names in the score chips were ellipsized at
+   390px ("KETERA + COUSIN P..."), hiding who is who. Smaller type,
+   tighter tracking, and slimmer chip padding buy the characters back;
+   the ellipsis stays as the graceful end for extreme name pairs. */
+@media (max-width:480px) {
+  .mp-team { padding:5px 6px; }
+  .mp-team small { font-size:8px; letter-spacing:.02em; }
+  #mp-handno { padding:6px 7px; font-size:9px; letter-spacing:.05em; }
+}
 @media (max-height:500px) {
   #mp-table { --mp-fan:134px; }
   #mp-score { transform:scale(.88); transform-origin:top center; }
