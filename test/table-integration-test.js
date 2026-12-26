@@ -164,8 +164,14 @@ async function main() {
       classic.includes('Create a Room') && classic.includes('Join Room'));
     check('classic home links the Solo Table Preview',
       classic.includes('href="/table/"') && classic.includes('Solo Table Preview'));
-    check('classic home lazy loads table code only on tap',
-      !classic.includes('three.module') && !classic.includes('/table/assets')
+    // The Classic boost (Dec 26 2026) shares ONE deck with the table:
+    // the 2D card painter loads eagerly so Classic deals painted
+    // faces, and CSS names the shared back asset. The heavy 3D stack
+    // (three, the scene, the multiplayer view) still loads only on
+    // the Table view tap, which is the invariant that matters here.
+    check('classic home shares only the card painter, 3D table stays lazy',
+      !classic.includes('three.module') && !classic.includes('/table/js/scene.js')
+      && classic.includes("import('/table/js/cards.js')")
       && classic.includes("await import('/table/js/multiplayer-view.js')")
       && !classic.includes('<script src="/table/'));
     const health = await (await fetch(`${BASE}/health`)).json();

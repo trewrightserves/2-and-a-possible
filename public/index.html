@@ -138,18 +138,12 @@
   .book-row button.play-pick { width:auto; display:inline-block; padding:6px 9px; margin:3px 2px; font-size:14px; background:#082b20; color:#f7f3e8; border-color:#1d6a4f; }
   .book-row button.play-pick.picked { border-color:#ff3b30; background:#5a130e; color:#fff; }
   /* ---- cast and polish: card backs, seat medallions, auras ---- */
-  .card-back { display:inline-block; width:52px; height:72px; border-radius:8px; position:relative; vertical-align:middle;
-    background:
-      radial-gradient(circle at 50% 42%, rgba(245,185,33,.30), rgba(245,185,33,0) 56%),
-      repeating-linear-gradient(45deg, rgba(245,185,33,.10) 0 2px, rgba(0,0,0,0) 2px 9px),
-      repeating-linear-gradient(-45deg, rgba(245,185,33,.10) 0 2px, rgba(0,0,0,0) 2px 9px),
-      linear-gradient(160deg, #a31d2c, #7c1220 60%, #620d18);
-    border:2px solid #e9c46a;
-    box-shadow: inset 0 0 0 3px #620d18, inset 0 0 0 5px rgba(245,185,33,.75), 0 4px 10px rgba(0,0,0,.45); }
-  .card-back::after { content:'\2660'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#f5b921; font-size:24px; text-shadow:0 1px 3px rgba(0,0,0,.65); }
-  .card-back.mini { width:38px; height:54px; border-radius:6px; }
-  .card-back.mini::after { font-size:16px; }
-  .hand .card-back { margin:2px 1px; }
+  /* The back is the same photographic asset the Table view deals:
+     one deck identity across both views (Astra boost, Phase 2). */
+  .card-back { display:inline-block; width:52px; height:73px; border-radius:7px; position:relative; vertical-align:middle;
+    background:url('/table/assets/card-back-v5.webp') center / cover no-repeat;
+    box-shadow: inset 0 0 0 1px rgba(233,196,106,.55), 0 3px 7px rgba(0,0,0,.45); }
+  .card-back.mini { width:38px; height:53px; border-radius:5px; }
   .medallion-wrap { display:inline-block; position:relative; z-index:0; width:58px; height:58px; border-radius:50%; vertical-align:middle; }
   .medallion-wrap img.medallion, .medallion-wrap .medallion-letter { width:58px; height:58px; border-radius:50%; display:block; }
   .medallion-wrap img.medallion { object-fit:cover; border:3px solid #f5b921; background:#0b3d22; box-shadow:0 3px 10px rgba(0,0,0,.55); }
@@ -176,7 +170,6 @@
   .slot.winner-slot .medallion-wrap { animation:medPulse .95s ease; }
   @keyframes medShake { 0%, 100% { transform:translateX(0); } 20% { transform:translateX(-4px) rotate(-3deg); } 45% { transform:translateX(4px) rotate(3deg); } 70% { transform:translateX(-3px); } }
   .medallion-wrap.set-shake { animation:medShake .5s ease; }
-  #players-line b { color:#ffd968; }
   /* ---- avatar picker: one look per seat, picked at home or lobby ---- */
   .avatar-pick-label { margin:10px 0 6px; font-weight:700; }
   .avatar-pick-note { margin:6px 0 2px; color:#9fc5b2; font-size:12px; text-align:center; }
@@ -201,8 +194,7 @@
   .scorebox.tm-opp b { color:#5fd9cf; }
   .medallion-wrap.tm-opp img.medallion, .medallion-wrap.tm-opp .medallion-letter { border-color:#5fd9cf; }
   .medallion-wrap.tm-opp .medallion-letter { color:#bff3ee; }
-  #players-line b.pl-name.tm-opp { color:#8fe8df; }
-  .table-felt { position:relative; height:450px; margin-top:6px; }
+  .table-felt { position:relative; height:268px; margin-top:6px; }
   .axis { position:absolute; pointer-events:none; border-radius:50%; }
   .axis-v { left:50%; top:8%; bottom:8%; width:72px; transform:translateX(-50%); background:linear-gradient(180deg, rgba(245,185,33,0), rgba(245,185,33,.16) 32%, rgba(245,185,33,.16) 68%, rgba(245,185,33,0)); filter:blur(4px); }
   .axis-h { top:50%; left:6%; right:6%; height:72px; transform:translateY(-50%); background:linear-gradient(90deg, rgba(95,217,207,0), rgba(95,217,207,.10) 32%, rgba(95,217,207,.10) 68%, rgba(95,217,207,0)); filter:blur(4px); }
@@ -215,7 +207,6 @@
   .nameplate.opp { border-color:#5fd9cf; }
   .tseat.pos-left .nameplate, .tseat.pos-right .nameplate { white-space:normal; font-size:12px; }
   .tseat.turn .nameplate { box-shadow:0 0 16px rgba(255,217,104,.85), 0 0 4px rgba(255,217,104,.9); }
-  .seat-info { font-size:11px; color:#d8ecdf; margin-top:3px; text-shadow:0 1px 3px rgba(0,0,0,.7); }
   .seat-tags { margin-top:3px; }
   .seat-tags .pill { margin:0 1px; }
   .pill.tag-partners { background:#f5b921; color:#141414; border:1px solid #ffe9a8; }
@@ -282,6 +273,107 @@
   }
   #btn-table-view { position:fixed; z-index:17; right:12px; top:12px; width:auto; margin:0; padding:10px 14px; border-radius:999px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
   #btn-table-view.hidden { display:none; }
+  /* ---- Classic boost (Astra art-direction review, Phases 1-4) ----
+     One painted deck shared with the Table view, a viewport-contained
+     game screen, a real two-row hand, and visible opponent hands.
+     Card geometry: every face, joker, and back shares the 5:7 portrait
+     silhouette. --cw is the hand card width; --pw the played width. */
+  :root { --cw: clamp(54px, 18vw, 76px); --ch: calc(var(--cw) * 1.4); --pw: calc(var(--cw) * .78); --ph: calc(var(--pw) * 1.4); }
+  .slot-empty { display:inline-block; width:calc(var(--pw) * .62); height:calc(var(--pw) * .87); border-radius:5px; border:1.5px dashed rgba(245,185,33,.28); background:rgba(0,0,0,.12); vertical-align:middle; }
+  /* Phase 1: compact chrome while a game is live, so the playing
+     surface, not the branding, owns the first screen. */
+  body.in-game .suite, body.in-game .tag { display:none; }
+  body.in-game h1 { font-size:19px; margin:2px 0 4px; }
+  body.in-game .wrap { padding-top:8px; }
+  body.in-game .scorebox { padding:6px 8px; }
+  body.in-game .scorebox b { font-size:20px; display:inline; margin-left:6px; }
+  body.in-game .team-names { display:inline; font-size:12px; }
+  body.in-game .scorebox .muted { font-size:10.5px; white-space:nowrap; display:block; }
+  body.in-game .card-panel { margin:8px 0; }
+  body.in-game .scorebox { min-width:0; }
+  body.in-game .team-names { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  body.in-game .chip-main { padding:2px 5px; }
+  body.in-game .chip-code { font-size:13px; }
+  body.in-game .chip-status { font-size:10px; }
+  body.in-game .chip-add { padding:6px 10px; }
+  #last-trick { margin:6px 0 0; }
+  #hand-panel { padding-top:10px; padding-bottom:10px; }
+  #hand-panel > p { margin:0; }
+  body.in-game .banner { font-size:15px; margin:4px 0; min-height:20px; }
+  /* The Table view pill floats top right; in game the title shrinks
+     and pads clear of it instead of running underneath. */
+  body.in-game #btn-table-view { top:8px; right:8px; padding:7px 11px; font-size:14px; }
+  body.in-game h1 { padding:0 118px 0 8px; }
+  body.in-game .team-label { font-size:10px; }
+  /* Bid controls compact: two tidy rows of numbers, not a keypad
+     that pushes the hand off the screen. */
+  #bid-panel .bids, #blind-panel .bids { gap:5px; }
+  #bid-panel .bids button, #blind-panel .bids button { padding:7px 10px; font-size:15px; }
+  #blind-panel p { font-size:14px; line-height:1.4; }
+  #bid-panel p { margin:0 0 6px; }
+  body.in-game #tables-bar { padding-bottom:4px; }
+  body.in-game .table-chip { padding:2px 4px; }
+  /* Phase 2: the painted card. The img is the Table painter's canvas
+     for the same engine card, so both views deal identical faces. */
+  .pcard { display:inline-block; position:relative; width:var(--cw); height:var(--ch); border-radius:calc(var(--cw) * .09); line-height:0; vertical-align:middle; }
+  .pcard img { width:100%; height:100%; display:block; border-radius:inherit; box-shadow:0 2px 5px rgba(0,0,0,.45); }
+  .pcard.trump img { box-shadow:0 0 0 2px #f5b921, 0 2px 5px rgba(0,0,0,.45); }
+  .pcard .kitty-dot { position:absolute; left:50%; transform:translateX(-50%); bottom:-7px; z-index:3; background:#c0272d; color:#fff; font-size:8px; font-weight:800; line-height:1.5; padding:0 5px; border-radius:6px; letter-spacing:.05em; box-shadow:0 1px 3px rgba(0,0,0,.5); }
+  .tcard .pcard { width:var(--pw); height:var(--ph); animation:cardIn .3s ease; }
+  .tcard .pcard.cut-card img { box-shadow:0 0 0 2px #f5b921, 0 0 24px rgba(245,185,33,.95), 0 5px 12px rgba(0,0,0,.5); }
+  .tcard .pcard.cut-card { animation:cutPulse 1s ease; }
+  .tcard.winner-slot .pcard { animation:collect .95s ease; }
+  .tcard.winner-slot .pcard img { box-shadow:0 0 0 3px #f5b921, 0 0 18px rgba(245,185,33,.8), 0 5px 12px rgba(0,0,0,.5); }
+  .tcard .card-back.mini { width:calc(var(--pw) * .62); height:calc(var(--pw) * .87); }
+  /* Played cards sit toward their seat inside the center box; the side
+     cards inset a step so they clear the side seats' nameplates. */
+  .tcard.c-left { left:18px; top:50%; transform:translateY(-50%); }
+  .tcard.c-right { right:18px; top:50%; transform:translateY(-50%); }
+  /* Led suit and, once the server names it, the winning card: readable
+     at a glance from the middle of the table, no log needed. */
+  .trick-cue { position:absolute; left:50%; top:50%; transform:translate(-50%,-132%); z-index:4; background:rgba(3,22,15,.85); border:1px solid rgba(245,185,33,.55); color:#ffd968; font-size:9.5px; font-weight:800; letter-spacing:.03em; line-height:1.25; padding:2px 7px; border-radius:9px; max-width:118px; text-align:center; pointer-events:none; }
+  .trick-cue .cue-win { color:#fff; }
+  /* Seat nameplates carry name plus the seat line (bid, books, cards)
+     on one plate, replacing the old duplicate text roster. */
+  .nameplate { display:inline-flex; flex-direction:column; align-items:center; line-height:1.15; padding:3px 10px 4px; }
+  .nameplate .np-info { font-size:10px; font-weight:600; color:#d8ecdf; letter-spacing:.02em; white-space:nowrap; }
+  .tseat .seat-tags .pill { font-size:10px; padding:1px 6px; }
+  .tseat.pos-top, .tseat.pos-bottom { flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:center; column-gap:7px; width:100%; left:0; transform:none; }
+  .tseat.pos-left, .tseat.pos-right { width:104px; }
+  .tseat.pos-left .np-info, .tseat.pos-right .np-info { font-size:9.5px; }
+  .trick-center { height:160px; }
+  .tseat.pos-left { left:-10px; } .tseat.pos-right { right:-10px; }
+  /* Phase 4: every other seat visibly holds a fan of backs, one back
+     per card in that hand. */
+  .opp-fan { display:flex; justify-content:center; align-items:flex-start; height:21px; margin-top:4px; }
+  .tseat.pos-top .opp-fan, .tseat.pos-bottom .opp-fan { margin-top:0; }
+  .fan-back { flex:0 0 auto; width:14px; height:20px; border-radius:2.5px; background:url('/table/assets/card-back-v5.webp') center / cover no-repeat; box-shadow:inset 0 0 0 1px rgba(233,196,106,.55), 0 1px 2px rgba(0,0,0,.5); }
+  .fan-back + .fan-back { margin-left:-9px; }
+  /* Before play starts (bidding, blind, kitty) the felt collapses to a
+     seats strip: no trick has been played, and the bid controls plus
+     the hand need the room more than an empty table does. */
+  #table-panel.seats-only .table-felt { height:112px; }
+  #table-panel.seats-only .trick-center, #table-panel.seats-only #last-trick { display:none; }
+  #table-panel.seats-only .tseat.pos-left, #table-panel.seats-only .tseat.pos-right { transform:translateY(-50%) scale(.92); }
+  /* Phase 3: the hand. Two staggered rows, held-deck overlap, indices
+     always exposed. --step is set per row by the renderer from the
+     real row count, so 13 cards and 1 card both sit centered. */
+  #hand { flex-direction:column; flex-wrap:nowrap; align-items:center; gap:4px; margin-top:0; padding-top:12px; }
+  .hand-row { display:flex; justify-content:center; align-items:flex-start; }
+  /* The second row tucks up over the first row's lower edge, the way
+     a held hand stacks, which also buys back vertical room. Indices
+     live at the card tops, so nothing readable is covered. */
+  .hand-row + .hand-row { margin-top:-12px; }
+  .hand-row .pcard + .pcard, .hand-row .card-back + .card-back { margin-left:calc(var(--step, 43px) - var(--cw)); }
+  #hand .card-back { width:var(--cw); height:var(--ch); border-radius:calc(var(--cw) * .09); }
+  .hand .pcard { transition:transform .18s ease, opacity .18s ease, filter .18s ease; }
+  .hand .pcard.legal { transform:translateY(-10px); cursor:pointer; }
+  .hand .pcard.legal img { box-shadow:0 0 0 2px rgba(255,217,104,.9), 0 10px 16px rgba(0,0,0,.5); }
+  .hand .pcard.legal:hover { transform:translateY(-13px); }
+  .hand .pcard.notlegal { opacity:.48; filter:saturate(.6); cursor:default; }
+  .hand .pcard.picked { transform:translateY(-16px); z-index:5; cursor:pointer; }
+  .hand .pcard.picked img { box-shadow:0 0 0 3px #ff3b30, 0 12px 18px rgba(0,0,0,.55); }
+  @media (max-height:820px) { .table-felt { height:272px; } }
 </style>
 </head>
 <body>
@@ -401,12 +493,11 @@
     <div class="scorebar" id="scorebar"></div>
     <p class="banner" id="banner"></p>
     <div class="card-panel" id="table-panel">
-      <div id="players-line" style="font-size:14px; line-height:1.7"></div>
       <div id="trick"></div>
       <p class="muted" id="last-trick"></p>
     </div>
     <div class="card-panel hidden" id="blind-panel">
-      <p style="margin-top:0"><b>Blind window.</b> Your team is down 100 or more. Call a blind team bid before you look at your cards, or look and bid normally. A blind bid is a team bid: your partner adds nothing on top of it.</p>
+      <p style="margin-top:0"><b>Blind window.</b> Your team is down 100 or more. Call a blind team bid before you look, or look and bid normally. A blind bid is a team bid.</p>
       <div class="bids" id="blind-buttons"></div>
       <div class="bids" style="margin-top:8px">
         <button class="secondary" id="btn-look">Look at My Cards</button>
@@ -425,7 +516,7 @@
       <div class="hand" id="kitty-cards"></div>
       <button id="btn-kitty" disabled>Put Back 4 Cards</button>
     </div>
-    <div class="card-panel">
+    <div class="card-panel" id="hand-panel">
       <p style="margin:0 0 4px"><b>Your hand</b> <span class="muted" id="hand-note"></span></p>
       <div class="hand" id="hand"></div>
     </div>
@@ -568,14 +659,57 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3400); }
 function send(obj) { const t = activeTable; if (t && t.ws && t.ws.readyState === 1) t.ws.send(JSON.stringify(obj)); }
 
+// ---- the shared painted deck ----
+// Purpose: Classic deals the identical faces the Table view paints.
+// The Table painter (public/table/js/cards.js) draws each engine card
+// once on a canvas and caches it; Classic loads that same module and
+// deals its images, so a card looks the same in both views and any
+// future deck art upgrade lands in both at once. Until the module
+// arrives (or if it ever fails), cardHTML falls back to the old text
+// face, and the first render after it lands repaints with real faces.
+let deckFaceUrl = null;
+import('/table/js/cards.js').then(mod => {
+  deckFaceUrl = mod.cardImageUrl;
+  if (state) render();
+  const dp = document.getElementById('demo-panel');
+  if (dp) { dp.remove(); applyDemo(); }
+}).catch(() => { /* the text fallback stays in charge */ });
+
 function cardHTML(card, opts) {
   opts = opts || {};
-  if (card.joker) return `<span class="playing-card joker ${opts.cls || ''}" data-id="${card.id}" title="${esc(card.label)}">${card.joker === 'BIG' ? 'BIG JOKER' : 'LIL JOKER'}</span>`;
+  const cls = opts.cls || '';
+  if (deckFaceUrl) {
+    const kittyDot = opts.kitty ? '<span class="kitty-dot">KITTY</span>' : '';
+    return `<span class="pcard ${cls}" data-id="${card.id}" title="${esc(card.label)}"><img src="${deckFaceUrl(card)}" alt="${esc(card.label)}" draggable="false">${kittyDot}</span>`;
+  }
+  if (card.joker) return `<span class="playing-card joker ${cls}" data-id="${card.id}" title="${esc(card.label)}">${card.joker === 'BIG' ? 'BIG JOKER' : 'LIL JOKER'}</span>`;
   const red = card.suit === 'H' || card.suit === 'D';
   const rank = RANK_TXT[card.rank] || card.rank;
   const kittyDot = opts.kitty ? '<span class="kitty-dot">KITTY</span>' : '';
-  return `<span class="playing-card ${red ? 'red' : ''} ${opts.cls || ''}" data-id="${card.id}" title="${esc(card.label)}">${rank}${SUIT_SYM[card.suit]}${kittyDot}</span>`;
+  return `<span class="playing-card ${red ? 'red' : ''} ${cls}" data-id="${card.id}" title="${esc(card.label)}">${rank}${SUIT_SYM[card.suit]}${kittyDot}</span>`;
 }
+
+// ---- classic layout pure helpers (testable) ----
+// Pure geometry for the boosted hand: no DOM, no state. The unit
+// suite extracts this block from the served page and tests it
+// directly, the same way it tests the multi-table helpers.
+// handRows splits a hand into one row, or two balanced rows once the
+// hand is bigger than a single row can hold (13 reads 7 over 6).
+function handRows(n) {
+  if (!n || n < 1) return [];
+  if (n <= 7) return [n];
+  const top = Math.ceil(n / 2);
+  return [top, n - top];
+}
+// handStep is the exposed horizontal step between overlapped cards in
+// one row: as wide as a held deck allows, never so wide the row
+// overflows the panel, never so tight the corner indices hide.
+function handStep(count, cardWidth, availWidth) {
+  if (count <= 1) return cardWidth;
+  const fit = (availWidth - cardWidth) / (count - 1);
+  return Math.max(26, Math.min(cardWidth * 0.62, fit));
+}
+// ---- end classic layout pure helpers ----
 
 // ---- avatars and cast medallions ----
 // Purpose: every seat wears one of four looks, and the server is the
@@ -707,19 +841,30 @@ function teamLabel(t) {
   return state.players.filter(p => p.team === t).map(p => p.name).join(' + ') || `Team ${t + 1}`;
 }
 // seats: { top, left, right, bottom } of { med, name, team, info, tags,
-// turn, winner }; plays: same keys of { html, winner } or a card back.
-function tableHTML(seats, plays) {
+// turn, winner, fan }; plays: same keys of { html, winner } or a card
+// back. opts.cue is the led-suit / winning-card pill for the center.
+// The nameplate carries the seat line (bid, books, cards) itself: one
+// concise plate per seat, no second roster repeating it.
+function tableHTML(seats, plays, opts) {
+  opts = opts || {};
   const seat = r => {
     const s = seats[r];
     if (!s) return '';
-    return `<div class="tseat pos-${r}${s.turn ? ' turn' : ''}${s.winner ? ' winner-seat' : ''}">${s.med}<span class="nameplate ${s.team === 'opp' ? 'opp' : ''}">${esc(s.name)}</span>${s.info ? `<div class="seat-info">${s.info}</div>` : ''}${s.tags ? `<div class="seat-tags">${s.tags}</div>` : ''}</div>`;
+    return `<div class="tseat pos-${r}${s.turn ? ' turn' : ''}${s.winner ? ' winner-seat' : ''}">${s.med}<span class="nameplate ${s.team === 'opp' ? 'opp' : ''}"><span class="np-name">${esc(s.name)}</span>${s.info ? `<span class="np-info">${s.info}</span>` : ''}</span>${s.fan || ''}${s.tags ? `<div class="seat-tags">${s.tags}</div>` : ''}</div>`;
   };
   const card = r => {
     const c = plays[r];
     if (!c || !c.html) return '';
     return `<div class="tcard c-${r}${c.winner ? ' winner-slot' : ''}">${c.html}</div>`;
   };
-  return `<div class="table-felt"><div class="axis axis-v"></div><div class="axis axis-h"></div><div class="trick-center">${card('top')}${card('left')}${card('right')}${card('bottom')}</div>${seat('top')}${seat('left')}${seat('right')}${seat('bottom')}</div>`;
+  return `<div class="table-felt"><div class="axis axis-v"></div><div class="axis axis-h"></div><div class="trick-center">${card('top')}${card('left')}${card('right')}${card('bottom')}${opts.cue ? `<div class="trick-cue">${opts.cue}</div>` : ''}</div>${seat('top')}${seat('left')}${seat('right')}${seat('bottom')}</div>`;
+}
+// Purpose: the fan of card backs a seat visibly holds, one back per
+// card in hand, so an opponent's shrinking hand reads at a glance.
+function oppFanHTML(count) {
+  const n = Math.max(0, Math.min(16, count || 0));
+  if (!n) return '';
+  return `<div class="opp-fan" aria-hidden="true">${'<span class="fan-back"></span>'.repeat(n)}</div>`;
 }
 
 // ---- table manager ----
@@ -908,6 +1053,9 @@ function render() {
   renderTablesBar();
   const s = state;
   const inGame = !!s && ['blind', 'bidding', 'kitty', 'playing', 'handEnd', 'gameOver'].includes(s.phase);
+  // Compact chrome while a game is live: the playing surface owns
+  // the first screen, the branding steps back (see the boost CSS).
+  document.body.classList.toggle('in-game', inGame);
   $('screen-home').classList.toggle('hidden', !(showHome || !s));
   $('screen-lobby').classList.toggle('hidden', !!(!s || showHome || s.phase !== 'lobby'));
   $('screen-game').classList.toggle('hidden', !!(!s || showHome || !inGame));
@@ -1181,15 +1329,6 @@ function renderGame() {
     const side = t === me.team ? 'mine' : 'opp';
     return `<div class="scorebox tm-${side}"><span class="team-label">${side === 'mine' ? 'Your Team' : 'Opponents'}</span><span class="team-names">${esc(teamLabel(t))}</span><b>${state.scores[t]}</b><span class="muted">${bestOf7 ? `rounds won ${state.roundsWon[t]} of 4 needed` : `bags ${state.bags[t]} of 10, target ${state.settings.targetScore}`}</span></div>`;
   }).join('');
-  $('players-line').innerHTML = state.players.map(p => {
-    const marks = [];
-    if (p.seat === state.dealerIdx) marks.push('dealer');
-    if (state.phase === 'blind' && p.blindDecision === 'pending') marks.push('blind call pending');
-    if (state.teamBlind && state.teamBlind[p.team]) marks.push(`team blind ${state.teamBlind[p.team].value}`);
-    if (state.phase === 'bidding' && state.bidTurn === p.seat) marks.push('bidding now');
-    if (state.phase === 'playing' && state.currentTurn === p.seat) marks.push('their play');
-    return `<div>Seat ${p.seat + 1} <b class="pl-name tm-${teamSide(p)}">${esc(p.name)}</b>${p.isBot ? ' (bot)' : ''}: bid <b>${state.selfBidHand ? 'bids itself' : (p.bid ? esc(p.bid) : '...')}</b>, books <b>${p.tricks}</b>, cards <b>${p.cardCount}</b>${p.career ? `, record <b>${p.career.gamesWon} W</b> · <b>${p.career.booksWon} books</b>` : ''}${marks.length ? ` <span class="pill">${marks.join(', ')}</span>` : ''}</div>`;
-  }).join('');
   // During the pause after a trick, state.trick is empty but lastTrick
   // holds the finished book: keep it on the table, highlight the winner,
   // and mark the cutting card so the collect and cut animations play.
@@ -1214,24 +1353,45 @@ function renderGame() {
     if (state.phase === 'blind' && p.blindDecision === 'pending') tags.push('<span class="pill">blind call pending</span>');
     if (state.teamBlind && state.teamBlind[p.team]) tags.push(`<span class="pill">team blind ${state.teamBlind[p.team].value}</span>`);
     seats[rel] = {
-      med: medallionHTML(p, { tier: auraTier(p), extra: shakeSeats.has(p.seat) ? 'set-shake' : '', team: teamSide(p) }),
+      med: medallionHTML(p, { small: true, tier: auraTier(p), extra: shakeSeats.has(p.seat) ? 'set-shake' : '', team: teamSide(p) }),
       name: p.name,
       team: teamSide(p),
-      info: `bid ${state.selfBidHand ? 'bids itself' : (p.bid ? esc(p.bid) : '...')} · books ${p.tricks}`,
+      // Side seats keep a shorter line: their fan of backs already
+      // shows the card count, and a wide plate would ride the frame.
+      info: `bid ${state.selfBidHand ? 'bids itself' : (p.bid ? esc(p.bid) : '...')} · books ${p.tricks}` + (rel === 'left' || rel === 'right' ? '' : ` · ${p.cardCount} cards`),
       tags: tags.join(' '),
       turn: (state.phase === 'playing' && state.currentTurn === p.seat) || (state.phase === 'bidding' && state.bidTurn === p.seat),
       winner: showingLast && state.lastTrick.winnerSeat === p.seat,
+      // My own hand lives below the table; every other seat holds a
+      // visible fan of backs that shrinks as their hand does.
+      fan: rel === 'bottom' ? '' : oppFanHTML(p.cardCount),
     };
     const play = displayPlays.find(t => t.seat === p.seat);
     if (play) {
       let cls = !play.card.joker && (play.card.suit === 'S' || (state.settings.jjdd && play.card.rank === 2 && (play.card.suit === 'S' || play.card.suit === 'D'))) ? 'trump' : '';
       if (showingLast && state.lastTrick.cut && p.seat === state.lastTrick.winnerSeat) cls += ' cut-card';
       plays[rel] = { html: cardHTML(play.card, { cls }), winner: showingLast && state.lastTrick.winnerSeat === p.seat };
-    } else {
-      plays[rel] = { html: '<span class="card-back mini"></span>' };
+    } else if (state.phase === 'playing') {
+      // A seat still to play shows an empty slot outline, never a
+      // face-down card: the held cards are the fan at their seat, and
+      // a back here would read as a card already played (Astra 16).
+      plays[rel] = { html: '<span class="slot-empty"></span>' };
     }
   }
-  $('trick').innerHTML = tableHTML(seats, plays);
+  // The center cue names the led suit from the first card down (a
+  // display fact, not a ranking), and names the winner only when the
+  // server does, during the pause on the finished book.
+  let cue = '';
+  if (displayPlays.length) {
+    const led = displayPlays[0].card;
+    const ledSuit = led.joker ? 'S' : led.suit;
+    cue = `${SUIT_SYM[ledSuit]} led`;
+    if (showingLast && state.lastTrick) cue += ` · <span class="cue-win">${esc(state.lastTrick.winnerName)} takes it</span>`;
+  }
+  $('trick').innerHTML = tableHTML(seats, plays, { cue });
+  // Before play starts the felt collapses to a seats strip so the
+  // bid controls and the hand share the first screen with the table.
+  $('table-panel').classList.toggle('seats-only', !['playing', 'handEnd', 'gameOver'].includes(state.phase));
   $('last-trick').textContent = state.lastTrick ? `Last book: ${state.lastTrick.winnerName} took it${state.lastTrick.cut ? ' with a CUT' : ''}. ${state.spadesBroken ? 'Spades are broken.' : 'Spades not broken yet.'}` : (state.spadesBroken ? 'Spades are broken.' : 'Spades not broken yet.');
 
   let banner = '';
@@ -1296,18 +1456,33 @@ function renderGame() {
     }
   }
 
-  // Hand
+  // Hand: two staggered rows of painted faces (one row once the hand
+  // is small), each row overlapped like a held deck with its step set
+  // from the row count, so every corner index stays readable.
   const kittyIds = new Set((me.kittyCards || []).map(c => c.id));
-  $('hand-note').textContent = state.phase === 'blind' && me.blindDecision === 'pending' ? 'your cards stay face down until you call blind or look' : (state.phase === 'playing' && state.currentTurn === me.seat ? 'green light cards are legal plays' : '');
+  $('hand-note').textContent = state.phase === 'blind' && me.blindDecision === 'pending' ? 'your cards stay face down until you call blind or look' : (state.phase === 'playing' && state.currentTurn === me.seat ? 'lifted cards are legal plays' : '');
   const blindDown = state.phase === 'blind' && me.blindDecision === 'pending' && (!me.hand || me.hand.length === 0);
-  if (blindDown) $('hand').innerHTML = Array.from({ length: 13 }, () => '<span class="card-back"></span>').join('');
-  else $('hand').innerHTML = me.hand.map(c => {
-    let cls = '';
-    if (state.phase === 'playing' && state.currentTurn === me.seat) cls = me.legal.includes(c.id) ? 'legal' : 'notlegal';
-    if (state.phase === 'kitty' && showKitty && kittyPicks.has(c.id)) cls = 'picked';
-    return cardHTML(c, { cls, kitty: kittyIds.has(c.id) });
-  }).join('');
-  for (const el of $('hand').querySelectorAll('.playing-card')) {
+  const cwPx = Math.max(54, Math.min(76, window.innerWidth * 0.18));
+  const handAvail = Math.min(window.innerWidth, 560) - 56;
+  const rowHTML = items => {
+    const step = handStep(items.length, cwPx, handAvail);
+    return `<div class="hand-row" style="--step:${step.toFixed(1)}px">${items.join('')}</div>`;
+  };
+  if (blindDown) {
+    const backs = Array.from({ length: 13 }, () => '<span class="card-back"></span>');
+    let bi = 0;
+    $('hand').innerHTML = handRows(backs.length).map(n => rowHTML(backs.slice(bi, bi += n))).join('');
+  } else {
+    const faces = me.hand.map(c => {
+      let cls = '';
+      if (state.phase === 'playing' && state.currentTurn === me.seat) cls = me.legal.includes(c.id) ? 'legal' : 'notlegal';
+      if (state.phase === 'kitty' && showKitty && kittyPicks.has(c.id)) cls = 'picked';
+      return cardHTML(c, { cls, kitty: kittyIds.has(c.id) });
+    });
+    let fi = 0;
+    $('hand').innerHTML = handRows(faces.length).map(n => rowHTML(faces.slice(fi, fi += n))).join('');
+  }
+  for (const el of $('hand').querySelectorAll('[data-id]')) {
     el.addEventListener('click', () => {
       const id = el.dataset.id;
       if (state.phase === 'kitty' && showKitty) {
@@ -1417,7 +1592,7 @@ if (!new URLSearchParams(location.search).has('demo')) restoreTables();
 // ?demo=chat    the chat drawer open with sample table talk
 // ?demo=aura    the cast medallions with the run the table aura tiers
 // Preview only: it draws on the home screen and never touches a live game.
-(function applyDemo() {
+function applyDemo() {
   const demo = new URLSearchParams(location.search).get('demo');
   if (!demo) return;
   const sample = [
@@ -1429,6 +1604,7 @@ if (!new URLSearchParams(location.search).has('demo')) restoreTables();
   if (demo === 'cut' || demo === 'broken') {
     const panel = document.createElement('div');
     panel.className = 'card-panel demo-panel';
+    panel.id = 'demo-panel';
     const dSeats = {
       bottom: { med: medallionHTML(sample[0], { art: 'host', team: 'mine' }), name: 'You', team: 'mine', info: 'led the book' },
       left: { med: medallionHTML(sample[1], { art: 'junebug', team: 'opp' }), name: 'Uncle June Bug', team: 'opp', info: '' },
@@ -1457,6 +1633,7 @@ if (!new URLSearchParams(location.search).has('demo')) restoreTables();
     ];
     const panel = document.createElement('div');
     panel.className = 'card-panel demo-panel';
+    panel.id = 'demo-panel';
     panel.innerHTML = `<p style="margin-top:0"><b>Call out a renege.</b> Pick the book, then pick the card the player you are accusing played in it. Proven, their team loses 3 books. Wrong, your team loses 3 books. One call per team per hand.</p>
       <p class="muted" style="text-align:left">Preview: Auntie Bertha is picked on Book 2. She played the 3 of Clubs on a Diamonds lead.</p>
       ${books.map(t => `<div class="book-row"><span class="bnum">Book ${t.n}</span>${t.plays.map((p, i) => `<button class="play-pick${t.n === 2 && i === 2 ? ' picked' : ''}">${p[0]}: ${p[1]}</button>`).join('')}</div>`).join('')}
@@ -1486,12 +1663,14 @@ if (!new URLSearchParams(location.search).has('demo')) restoreTables();
     const back = { html: '<span class="card-back mini"></span>' };
     const panel = document.createElement('div');
     panel.className = 'card-panel demo-panel';
+    panel.id = 'demo-panel';
     panel.innerHTML = `<p style="margin-top:0"><b>Run the table auras</b></p>
       <p class="muted" style="text-align:left">Partners sit across from each other: your team in gold down the middle, the opponents in teal across. The more books a player takes in a hand, the hotter their medallion burns. Three or four books raise a soft aura. Five or more and it catches fire.</p>
       ${tableHTML(aSeats, { top: back, left: back, right: back, bottom: back })}`;
     $('screen-home').appendChild(panel);
   }
-})();
+}
+applyDemo();
 </script>
 <script src="/music-player.js"></script>
 </body>
