@@ -914,6 +914,8 @@ function render() {
   $('btn-back-table').classList.toggle('hidden', !(showHome && activeTable));
   $('chat-pill').classList.toggle('hidden', !activeTable);
   $('btn-table-view').classList.toggle('hidden', !s || showHome || roomView === 'table');
+  // Music follows the room: instrumentals while gathering, full songs in game.
+  if (window.MusicPlayer) window.MusicPlayer.setMode(inGame ? 'game' : 'lobby');
   if (!s || showHome) { syncMultiplayerTable(); return; }
   renderChat();
   if (s.phase === 'lobby') renderLobby();
@@ -1491,5 +1493,6 @@ if (!new URLSearchParams(location.search).has('demo')) restoreTables();
   }
 })();
 </script>
+<script src="/music-player.js"></script>
 </body>
 </html>

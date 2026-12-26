@@ -1062,6 +1062,54 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // The music player script: one fixed file, served like the page.
+  if (url.pathname === '/music-player.js') {
+    fs.readFile(path.join(__dirname, 'public', 'music-player.js'), (err, data) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(data);
+    });
+    return;
+  }
+  // Autos Poiema music files. Names are strict (lowercase slug plus
+  // .mp3) so the route can never be walked into another directory, and
+  // the file must exist in public/music. Range requests are honored so
+  // browsers stream the songs progressively instead of downloading a
+  // whole track before the first note plays.
+  if (url.pathname.startsWith('/music/')) {
+    const name = url.pathname.slice('/music/'.length);
+    if (!/^[a-z0-9][a-z0-9-]*\.mp3$/.test(name)) { res.writeHead(404); return res.end('not found'); }
+    const filePath = path.join(__dirname, 'public', 'music', name);
+    fs.stat(filePath, (err, stat) => {
+      if (err || !stat.isFile()) { res.writeHead(404); return res.end('not found'); }
+      const range = req.headers.range;
+      const match = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
+      if (match) {
+        const start = match[1] ? parseInt(match[1], 10) : 0;
+        const end = match[2] ? Math.min(parseInt(match[2], 10), stat.size - 1) : stat.size - 1;
+        if (start > end || start >= stat.size) {
+          res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+          return res.end();
+        }
+        res.writeHead(206, {
+          'Content-Type': 'audio/mpeg',
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': end - start + 1,
+          'Cache-Control': 'public, max-age=86400'
+        });
+        return fs.createReadStream(filePath, { start, end }).pipe(res);
+      }
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Accept-Ranges': 'bytes',
+        'Content-Length': stat.size,
+        'Cache-Control': 'public, max-age=86400'
+      });
+      fs.createReadStream(filePath).pipe(res);
+    });
+    return;
+  }
   res.writeHead(404); res.end('not found');
 });
 
