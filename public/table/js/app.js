@@ -791,10 +791,11 @@ els['play-selected'].addEventListener('click', () => {
   throwCard(cardId, () => post('/table/api/play', { cardId }));
 });
 
-/* Purpose: leave the solo preview for the classic game, the default door
- * where multiplayer rooms and records live. The solo session keeps its
- * cookie, so coming back to /table/ finds the same table for a while. */
-els.classic.addEventListener('click', () => { window.location.href = '/'; });
+/* Purpose: leave the solo preview for the classic game at its stable
+ * /classic address, where multiplayer rooms and records live. The solo
+ * session keeps its cookie, so coming back to /table/ finds the same
+ * table for a while. */
+els.classic.addEventListener('click', () => { window.location.href = '/classic'; });
 
 /* Purpose: the player owns sound. First tap also wakes WebAudio. */
 els.sound.addEventListener('click', () => {

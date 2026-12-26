@@ -155,8 +155,11 @@ async function main() {
   const { child, dir } = startServer(PORT);
   try {
     await waitUp(PORT);
-    console.log('\nCLASSIC STAYS THE DEFAULT');
-    const classic = await (await fetch(`${BASE}/`)).text();
+    console.log('\nTABLE IS THE FRONT DOOR, CLASSIC AT /classic');
+    const root = await fetch(`${BASE}/`, { redirect: 'manual' });
+    check('root redirects to the table',
+      root.status === 302 && root.headers.get('location') === '/table/');
+    const classic = await (await fetch(`${BASE}/classic`)).text();
     check('classic home serves create and join',
       classic.includes('Create a Room') && classic.includes('Join Room'));
     check('classic home links the Solo Table Preview',

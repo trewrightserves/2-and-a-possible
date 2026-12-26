@@ -428,7 +428,9 @@ async function main() {
 
   const health = await (await fetch(`http://127.0.0.1:${PORT}/health`)).json();
   check('health endpoint answers', health.ok === true, health);
-  const homeHtml = await (await fetch(`http://127.0.0.1:${PORT}/`)).text();
+  // The classic home lives at /classic since Dec 26 2026; the root
+  // redirects to the table, so the home page checks read it here.
+  const homeHtml = await (await fetch(`http://127.0.0.1:${PORT}/classic`)).text();
   check('home page loads and names the game', homeHtml.includes('2 and a Possible') && homeHtml.includes('How to Play'), homeHtml.length);
   check('home page carries the First Hand Bids Itself toggle and How to Play section', (homeHtml.match(/First Hand Bids Itself/g) || []).length >= 2 && homeHtml.includes('id="rule-firsthand"'), (homeHtml.match(/First Hand Bids Itself/g) || []).length);
   check('home page carries the Blind Bids toggle and the team bid wording', homeHtml.includes('id="rule-blind"') && homeHtml.includes('A blind bid is a team bid'), homeHtml.length);

@@ -1028,8 +1028,8 @@ function handleMessage(room, player, msg) {
 // ---------- HTTP ----------
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  // The solo table claims /table and below only. Everything else, classic
-  // first, runs exactly as it did before the preview existed.
+  // The table claims /table and below. The root redirects there too (the
+  // table is the front door since Dec 26 2026); Classic lives at /classic.
   if (handleTable(req, res, url)) return;
   if (url.pathname === '/stats') {
     const key = process.env.STATS_KEY;
@@ -1044,7 +1044,15 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
   }
+  // Front door: the root sends everyone to the over-shoulder table, query
+  // string carried along. Classic keeps its own stable address below, so
+  // the table page's Classic button and old hands still land on it.
   if (url.pathname === '/' || url.pathname === '/index.html') {
+    res.writeHead(302, { Location: '/table/' + url.search, 'Cache-Control': 'no-store' });
+    res.end();
+    return;
+  }
+  if (url.pathname === '/classic') {
     fs.readFile(path.join(__dirname, 'public', 'index.html'), (err, data) => {
       if (err) { res.writeHead(500); return res.end('client missing'); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
