@@ -131,6 +131,27 @@ body.mp-open #chat-pill { display:none; }
   .mp-team small { font-size:8px; letter-spacing:.02em; }
   #mp-handno { padding:6px 7px; font-size:9px; letter-spacing:.05em; }
 }
+/* Layout pass (Dec 27, same screenshot as solo): on portrait phones the
+   scene plays higher, so the multiplayer plates slim down and anchor by
+   their bottom edge in the quiet bands between chin, held fan, and trick
+   card, and the turn banner drops to the strip just above the hand
+   instead of sitting on the felt. Landscape keeps its own rules below. */
+@media (orientation: portrait) and (max-width: 480px) {
+  .mp-plate { padding: 2px 7px 3px; border-radius: 11px; }
+  .mp-plate .nm { font-size: 11px; }
+  .mp-plate .meta { font-size: 9.5px; }
+  .mp-avatar { width: 18px; height: 18px; }
+  .mp-plate[data-rel="2"] { top: 40.1%; transform: translate(-50%, -100%); }
+  /* Side plates pin to the screen edges, same as solo: centered, a long
+   * meta pushed the plate off-screen. Pinned, it grows inward and wraps;
+   * the bottom edge never moves. */
+  .mp-plate[data-rel="1"] { left: 2px; top: 38.9%; transform: translate(0, -100%); max-width: 44vw; text-align: left; z-index: 16; }
+  .mp-plate[data-rel="3"] { left: auto; right: 2px; top: 38.9%; transform: translate(0, -100%); max-width: 44vw; text-align: right; z-index: 16; }
+  #mp-banner {
+    bottom: calc(var(--mp-fan) + 10px + env(safe-area-inset-bottom));
+    font-size: 12px; padding: 5px 12px;
+  }
+}
 @media (max-height:500px) {
   #mp-table { --mp-fan:134px; }
   #mp-score { transform:scale(.88); transform-origin:top center; }

@@ -49,7 +49,7 @@ const PACE_LABELS = { relaxed: 'Relaxed', table: 'Table', fast: 'Fast' };
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const els = Object.fromEntries(
   ['scene', 'score-us', 'score-them', 'bags-us', 'bags-them', 'hand-label', 'plates',
-    'banner', 'notice', 'status', 'panel', 'fan', 'fan-actions', 'play-selected', 'classic', 'toast',
+    'banner', 'notice', 'status', 'panel', 'fan', 'fan-actions', 'play-selected', 'classic', 'fullscreen', 'toast',
     'sound', 'pace', 'last-trick', 'help', 'scores', 'sheet', 'moment', 'talk', 'confetti', 'trick-review',
     'scene-fallback']
     .map((id) => [id, document.getElementById(id)]));
@@ -97,7 +97,7 @@ function jjddOrderText(high) {
 function emptyTableView() {
   return {
     setTrick() {}, setActiveSeat() {}, setHeldCounts() {}, focus() {}, react() {},
-    setHostVisible() {},
+    setHostVisible() {}, resize() {},
   };
 }
 
@@ -455,6 +455,10 @@ function renderFan(s) {
   els.fan.dataset.minStrip = cards.length ? minStrip.toFixed(1) : '';
   const chosen = cards.find((card) => card.id === selectedId);
   els['fan-actions'].hidden = !(yourPlay && chosen && legal.has(chosen.id));
+  // The Play card button is the turn banner said louder: while it shows,
+  // the banner steps aside, so the strip above the hand holds one voice
+  // and the banner never crowds your plate or the button.
+  if (!els['fan-actions'].hidden) els.banner.hidden = true;
   if (chosen) els['play-selected'].setAttribute('aria-label', `Play ${chosen.label || 'the lifted card'}`);
 }
 
@@ -526,6 +530,7 @@ function settingsPanel(panel) {
   });
   panel.querySelector('#start').addEventListener('click', () => {
     settingsOpen = false; wakeSound(); playSound('collect');
+    askFullscreen(); // the deal-in tap is the gesture fullscreen requires
     post('/table/api/start', { settings: chosenSettings });
   });
 }
@@ -649,9 +654,13 @@ function renderPanel(s) {
         ${s.phase === 'gameOver' ? 'Run it back' : 'Next hand'}</button>
       ${s.phase === 'gameOver' ? '<button type="button" id="change-rules">Change rules</button>' : ''}`;
     panel.hidden = false;
-    panel.querySelector('#next').addEventListener('click',
-      () => post(s.phase === 'gameOver' ? '/table/api/start' : '/table/api/next-hand',
-        s.phase === 'gameOver' ? { settings: s.settings } : {}));
+    panel.querySelector('#next').addEventListener('click', () => {
+      // Run it back is a fresh start, so it may ask for fullscreen again;
+      // a plain next hand may not (the player's exit stands mid match).
+      if (s.phase === 'gameOver') askFullscreen();
+      post(s.phase === 'gameOver' ? '/table/api/start' : '/table/api/next-hand',
+        s.phase === 'gameOver' ? { settings: s.settings } : {});
+    });
     const change = panel.querySelector('#change-rules');
     if (change) change.addEventListener('click', () => { chosenSettings = { ...s.settings }; settingsOpen = true; render(state, true); });
     return;
@@ -858,6 +867,69 @@ els.pace.addEventListener('click', () => {
   const next = PACES[(PACES.indexOf(current) + 1) % PACES.length];
   post('/table/api/pace', { pace: next });
 });
+
+/* Full screen: the button toggles it, and the Deal me in tap asks once.
+ * The API only answers real taps, which both of those are. Where the API
+ * does not exist the button hides and the layout stands on its own:
+ * fullscreen buys back the browser chrome's height on Android Chrome,
+ * but it is a bonus, never a dependency. iPhone Safari offers no element
+ * fullscreen at all; iPad Safari uses the webkit names. Leaving is the
+ * player's word: nothing re-asks until a fresh start or the button. */
+// The document element, not the table: the shared music bar is a child
+// of body, and fullscreening the table alone would hide the very bar
+// the fan makes room for. The whole page is the game on this route.
+const fsRoot = document.documentElement;
+const fsRequest = fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen;
+const fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+/* Purpose: the element currently filling the screen, either spelling. */
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+
+/* Purpose: one fullscreen request from a real tap, refusal swallowed.
+ * A browser that says no leaves the game exactly as it was. The button
+ * repaints when the request settles, not only on fullscreenchange:
+ * some browsers deliver that event late, and the words must not lag
+ * the state they name. */
+function askFullscreen() {
+  if (!fsRequest || fsElement()) return;
+  const plain = () => {
+    try {
+      const asked = fsRequest.call(fsRoot);
+      if (asked && asked.catch) asked.catch(() => {});
+      if (asked && asked.then) asked.then(paintFullscreenButton);
+    } catch { /* refused is an answer */ }
+  };
+  try {
+    const asked = fsRequest.call(fsRoot, { navigationUI: 'hide' });
+    if (asked && asked.catch) asked.catch(plain);
+    if (asked && asked.then) asked.then(paintFullscreenButton);
+  } catch { plain(); }
+}
+
+/* Purpose: keep the button's words and pressed state honest. */
+function paintFullscreenButton() {
+  const active = Boolean(fsElement());
+  els.fullscreen.textContent = active ? 'Exit full' : 'Full screen';
+  els.fullscreen.setAttribute('aria-pressed', String(active));
+}
+
+if (!fsRequest) els.fullscreen.hidden = true;
+else {
+  els.fullscreen.addEventListener('click', () => {
+    wakeSound();
+    if (fsElement()) {
+      if (!fsExit) return;
+      try {
+        const left = fsExit.call(document);
+        if (left && left.then) left.then(paintFullscreenButton);
+        else paintFullscreenButton();
+      } catch { paintFullscreenButton(); }
+    } else askFullscreen();
+  });
+  // Entering or leaving changes the glass the scene must fit, so refit.
+  document.addEventListener('fullscreenchange', () => { paintFullscreenButton(); view.resize(); });
+  document.addEventListener('webkitfullscreenchange', () => { paintFullscreenButton(); view.resize(); });
+  paintFullscreenButton();
+}
 
 /* Purpose: open or close the last trick review. */
 els['last-trick'].addEventListener('click', () => {

@@ -203,6 +203,20 @@ export function createMultiplayerTable(root, api) {
   catch { /* private mode keeps the default */ }
   root.addEventListener('pointerdown', () => wakeSound());
   root.addEventListener('keydown', () => wakeSound());
+  /* Purpose: one fullscreen request from a real tap, refusal swallowed.
+   * The document element fills the screen, not the table root: the
+   * shared music bar is a child of body, and fullscreening the table
+   * alone would hide it. Where the API does not exist (iPhone Safari
+   * has no element fullscreen) this is a no-op; the layout stands alone. */
+  function askFullscreen() {
+    const rootEl = document.documentElement;
+    const ask = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
+    if (!ask || document.fullscreenElement || document.webkitFullscreenElement) return;
+    try {
+      const asked = ask.call(rootEl);
+      if (asked && asked.catch) asked.catch(() => {});
+    } catch { /* refused is an answer */ }
+  }
   /* Purpose: landscape phone shape, where the hand earns one row. */
   const landscapePhone = () => window.matchMedia(
     '(max-height: 500px) and (min-width: 600px)').matches;
@@ -540,8 +554,13 @@ export function createMultiplayerTable(root, api) {
       }
       panel.querySelectorAll('[data-rule]').forEach((input) => input.addEventListener('change',
         () => send({ type: 'setSettings', settings: { [input.dataset.rule]: input.checked } })));
-      panel.querySelectorAll('[data-lobby]').forEach((b) => b.addEventListener('click',
-        () => send({ type: b.dataset.lobby === 'bot' ? 'addBot' : 'startGame' })));
+      panel.querySelectorAll('[data-lobby]').forEach((b) => b.addEventListener('click', () => {
+        // The host's Start tap is the gesture fullscreen requires; ask
+        // then, and only then, so a player who leaves fullscreen mid
+        // match is never re-asked by the game.
+        if (b.dataset.lobby === 'start') askFullscreen();
+        send({ type: b.dataset.lobby === 'bot' ? 'addBot' : 'startGame' });
+      }));
       panel.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click',
         () => send({ type: 'removeBot', playerId: b.dataset.remove })));
       panel.querySelectorAll('[data-avatar-pick]').forEach((b) => b.addEventListener('click', () => {

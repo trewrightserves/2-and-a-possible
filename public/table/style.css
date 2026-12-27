@@ -117,13 +117,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   pointer-events: none; max-width: 92vw;
 }
 
-/* Seat plates, kept near their bodies and off the trick. Heads pass:
-   plates are a little slimmer and sit at chest height, below every chin
-   in every pose. At 390 by 844 the side plates run about y 384 to 418,
-   under June Bug's cut chin at 383 and above the side trick cards at
-   440; Bertha's runs about 337 to 371, under her Boston chin at 325 and
-   above her trick card at 420. The test asserts the projected heads
-   against these boxes. Yours is anchored over the hand. */
+/* Seat plates, kept near their bodies and off the trick. Base anchors
+   serve desktop and landscape: plates sit at chest height, below every
+   chin in every pose and above the trick cards, per the heads pass.
+   Portrait phones override all three in the layout pass query below:
+   the scene plays higher there, so the plates slim down and anchor by
+   their bottom edge in the quiet bands between chin, held fan, and
+   trick card. Yours is anchored over the hand. */
 .plate {
   position: absolute; z-index: 15; transform: translate(-50%, -50%);
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
@@ -375,12 +375,56 @@ body.panel-open .plate[data-seat="0"], body.panel-open #banner, body.panel-open 
   max-width: 92vw; text-align: center;
 }
 
-/* A short portrait phone compresses the room, so the same chest line in
-   percent would ride up over chins. Plates step down; the trick still
-   clears them, which the heads test asserts at 375 by 667. */
-@media (orientation: portrait) and (max-height: 720px) {
-  .plate[data-seat="2"] { top: 46.5%; }
-  .plate[data-seat="1"], .plate[data-seat="3"] { top: 51.5%; }
+/* Layout pass (Dec 27, from Tré's phone screenshot): on portrait phones
+   the scene plays higher (see scene.js), so the words move off the felt.
+   Plates slim down and anchor by their bottom edge in the quiet bands
+   the lifted camera leaves: Bertha's between her held fan and her trick
+   card, the side seats between chin and held fan, growing upward when a
+   long bid label wraps instead of ever covering cards. The turn banner
+   and the trick line stack just above the hand, line over banner, clear
+   of the felt, the plates, and your own plate; while the Play card
+   button shows, app.js hides the banner so the two never share the
+   strip. Controls slim a step so the Full screen button fits the row. */
+@media (orientation: portrait) and (max-width: 480px) {
+  .plate { padding: 1px 6px 2px; border-radius: 11px; }
+  .plate .name { font-size: 10.5px; }
+  .plate .meta { font-size: 9.5px; }
+  .plate[data-seat="2"] { top: 39.8%; transform: translate(-50%, -100%); }
+  /* Side plates pin to the screen edges: centered at 18%, a long meta
+   * ("Bid 2 and a Possible") pushed the plate off the left edge. Pinned,
+   * it grows inward and wraps; the bottom edge never moves. */
+  .plate[data-seat="1"] { left: 2px; top: 38.9%; transform: translate(0, -100%); max-width: 44vw; text-align: left; z-index: 16; }
+  .plate[data-seat="3"] { left: auto; right: 2px; top: 38.9%; transform: translate(0, -100%); max-width: 44vw; text-align: right; z-index: 16; }
+  #banner {
+    bottom: calc(var(--fan-height) + var(--music-space) + 40px + env(safe-area-inset-bottom));
+    font-size: 14px; padding: 5px 16px; letter-spacing: 0.14em;
+  }
+  #notice {
+    bottom: calc(var(--fan-height) + var(--music-space) + 76px + env(safe-area-inset-bottom));
+    font-size: 12px; padding: 3px 11px;
+  }
+  #controls { gap: 3px; }
+  #controls button { padding: 6px 6px; font-size: 10.5px; }
+}
+
+/* A short portrait phone (iPhone SE class) compresses every band: the
+   hand starts higher in percent, so the plates anchor lower in percent,
+   shrink a step, and the side plates pin to the screen edges so a long
+   bid label can never push them off the glass. Measured at 375 by 667
+   against the short camera in scene.js. */
+@media (orientation: portrait) and (max-width: 480px) and (max-height: 720px) {
+  .plate { padding: 0 5px 1px; }
+  .plate .name { font-size: 10px; }
+  .plate .meta { font-size: 9px; }
+  .plate[data-seat="2"] { top: 44.2%; }
+  .plate[data-seat="1"] {
+    left: 2px; top: 42%; transform: translate(0, -100%);
+    max-width: 44vw; text-align: left;
+  }
+  .plate[data-seat="3"] {
+    left: auto; right: 2px; top: 42%; transform: translate(0, -100%);
+    max-width: 44vw; text-align: right;
+  }
 }
 
 /*

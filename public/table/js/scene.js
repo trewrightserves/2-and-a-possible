@@ -290,6 +290,16 @@ const MEDALLION_HEAD_RECT = Object.freeze([0.07, 0.05, 0.93, 0.91]);
 // stops June Bug and Peaches crowding Bertha across the table.
 const LANDSCAPE_SIDE_SPREAD = 0.22;
 const FAN_SPREAD_SHARE = 0.8; // Hands reach in, so fans spread a little less.
+// Share of the frame height the portrait camera lifts the whole scene by
+// (view offset), so the table plays in the upper-middle band of a tall
+// phone instead of crowding the hand. See the portrait branch of resize.
+const PORTRAIT_FRAME_LIFT_SHARE = 0.09;
+// Short portrait phones (iPhone SE class, 720px and under) get a smaller
+// lift and a longer lens position, because their chrome and hand are the
+// same height as a tall phone's while the middle band is not.
+const SHORT_PORTRAIT_MAX_HEIGHT_PX = 720;
+const SHORT_PORTRAIT_FRAME_LIFT_SHARE = 0.055;
+const SHORT_PORTRAIT_CAMERA_Z = 3.55;
 const TRICK_SLOTS = [
   // Cluster nudged a touch away from the camera, cards kept at v5 size.
   // Projected at 390 by 844 the four cards land at y 419 to 530: below the
@@ -1231,10 +1241,29 @@ export function createTableView(canvas, assetBase = 'assets/') {
       // table filling the width, carpet nearly gone, cast at real depth.
       // Pulled back from 2.90 in the heads pass: whole hats and braids
       // need glass on both sides, and the trick gives up only a few pixels.
-      camera.fov = 68; cameraHome.set(0, 2.42, 3.10); cameraTarget.set(0, 0.90, -0.20);
+      // Layout pass (Dec 27): pulled back a touch more and the whole frame
+      // shifted up by a view offset, because the table used to sit in the
+      // lower half: its near rim crowded the hand while the wall above
+      // sat empty, and the turn banner stack landed on the trick. Now the
+      // full table (rail to body bottom) projects into the band between
+      // the top chrome and the hand, the trick owns the felt center, and
+      // the DOM stack above the hand clears every card. The offset is a
+      // share of height so tall phones shift the same, proportionally.
+      camera.fov = 68; cameraHome.set(0, 2.50, 3.30); cameraTarget.set(0, 0.92, -0.18);
+      camera.setViewOffset(w, h, 0, Math.round(h * PORTRAIT_FRAME_LIFT_SHARE), w, h);
+      // A short portrait phone (iPhone SE class) has no spare band: the
+      // chrome and the hand take the same pixels as on a tall phone, so
+      // the room steps back and lifts less, or heads meet the status pill
+      // and the rim meets the hand at once.
+      if (h <= SHORT_PORTRAIT_MAX_HEIGHT_PX) {
+        cameraHome.set(0, 2.50, SHORT_PORTRAIT_CAMERA_Z);
+        camera.setViewOffset(w, h, 0, Math.round(h * SHORT_PORTRAIT_FRAME_LIFT_SHARE), w, h);
+      }
     } else if (camera.aspect < 1.1) {
+      camera.clearViewOffset();
       camera.fov = 54; cameraHome.set(0, 2.25, 2.85); cameraTarget.set(0, 0.92, -0.22);
     } else {
+      camera.clearViewOffset();
       // Landscape 844 by 390 gets its own shot, not a squeezed portrait.
       // Pulled back a touch from the first v5 shot: the whole trick now
       // projects to y 204 to 288, above the hand, with heads still in frame.
@@ -1419,6 +1448,41 @@ export function createTableView(canvas, assetBase = 'assets/') {
         z: cast[seat].position.z, yaw: cast[seat].rotation.y },
       head: presentSeats.has(seat) ? projectRect(cast[seat], cast[seat].userData.headRect) : null,
     }));
+    /* Purpose: project world points to one glass pixel rect, so a test can
+     * assert whole shapes (a trick card, the felt, the table silhouette)
+     * against the DOM overlays instead of single anchor points. */
+    const pxRect = (points) => {
+      const px = points.map(([x, y, z]) => {
+        const pct = at(x, y, z);
+        return { x: pct.x * canvas.clientWidth / 100, y: pct.y * canvas.clientHeight / 100 };
+      });
+      const round = (value) => Math.round(value * 10) / 10;
+      return {
+        left: round(Math.min(...px.map((point) => point.x))),
+        top: round(Math.min(...px.map((point) => point.y))),
+        right: round(Math.max(...px.map((point) => point.x))),
+        bottom: round(Math.max(...px.map((point) => point.y))),
+      };
+    };
+    /* Purpose: the glass rect of one flat footprint on the felt. */
+    const flatRect = (cx, y, cz, halfW, halfD) => pxRect([
+      [cx - halfW, y, cz - halfD], [cx + halfW, y, cz - halfD],
+      [cx - halfW, y, cz + halfD], [cx + halfW, y, cz + halfD],
+    ]);
+    /* Purpose: the glass rect of a whole ring at one height: the felt edge
+     * or one edge of the table body, sampled so perspective cannot hide a
+     * bulge between the cardinal points. */
+    const ringRect = (radius, y) => pxRect(Array.from({ length: 24 }, (_, i) => {
+      const angle = (i / 24) * Math.PI * 2;
+      return [Math.cos(angle) * radius, y, Math.sin(angle) * radius];
+    }));
+    /* Purpose: union of glass rects, for shapes built from several edges. */
+    const unionRect = (rects) => ({
+      left: Math.min(...rects.map((rect) => rect.left)),
+      top: Math.min(...rects.map((rect) => rect.top)),
+      right: Math.max(...rects.map((rect) => rect.right)),
+      bottom: Math.max(...rects.map((rect) => rect.bottom)),
+    });
     let objects = 0; let triangles = 0;
     scene.traverse((node) => {
       objects++;
@@ -1441,6 +1505,33 @@ export function createTableView(canvas, assetBase = 'assets/') {
       seats: [0, 1, 2, 3].map((seat) => at(CAST_SEATS[seat].x, 1.02, CAST_SEATS[seat].z)),
       trickSlots: TRICK_SLOTS.map((slot) => at(slot.x, TABLE_TOP, slot.z)),
       berthaCardTop: at(TRICK_SLOTS[2].x, TABLE_TOP, TRICK_SLOTS[2].z - TRICK_CARD_H / 2),
+      // Whole shapes in glass pixels: the four trick cards as one zone no
+      // overlay may enter, the felt ellipse, and the full table silhouette
+      // from rail top to body bottom (the rim that must stay in view).
+      trickZone: unionRect(TRICK_SLOTS.map((slot) => flatRect(slot.x, TABLE_TOP + 0.02,
+        slot.z, TRICK_CARD_W / 2, TRICK_CARD_H / 2))),
+      trickCards: TRICK_SLOTS.map((slot) => flatRect(slot.x, TABLE_TOP + 0.02,
+        slot.z, TRICK_CARD_W / 2, TRICK_CARD_H / 2)),
+      feltZone: ringRect(FELT_RADIUS, TABLE_TOP + 0.014),
+      // Held fans as glass rects, measured off the real card meshes (a
+      // hand formula missed the fan's true place by a card height), so a
+      // plate can be proven clear of the cards a player is holding, not
+      // just the trick. An empty hand reports null.
+      heldFans: Object.fromEntries([1, 2, 3].map((seat) => {
+        const points = [];
+        const group = heldGroups[seat];
+        if (group) group.children.forEach((card) => {
+          card.updateWorldMatrix(true, false);
+          const halfW = HELD_CARD_W / 2;
+          for (const [lx, ly] of [[-halfW, 0], [halfW, 0], [-halfW, HELD_CARD_H], [halfW, HELD_CARD_H]]) {
+            const v = new THREE.Vector3(lx, ly, 0).applyMatrix4(card.matrixWorld);
+            points.push([v.x, v.y, v.z]);
+          }
+        });
+        return [seat, points.length ? pxRect(points) : null];
+      })),
+      tableZone: unionRect([ringRect(TABLE_RADIUS, TABLE_TOP + 0.035),
+        ringRect(TABLE_RADIUS * 0.97, TABLE_TOP - 0.11)]),
       heads: headBounds(),
       avatars: avatarBounds(),
       avatarReaction: avatarReaction ? { kind: avatarReaction.kind,
