@@ -561,6 +561,12 @@ let state = null, myId = null, kittyPicks = new Set();
 // variables further down) always mirror the ACTIVE table; switching
 // tables stashes them into the old table and loads the new one's.
 let activeTable = null, showHome = false;
+// The sound prompt (sound-prompt.js) asks its question over the home
+// and lobby screens only. While a hand is live at the table the player
+// is looking at, this gate holds the popup off until the hand ends.
+window.TapSoundGate = function () {
+  return !!state && !showHome && ['blind', 'bidding', 'kitty', 'playing'].includes(state.phase);
+};
 const tables = [];
 let roomView = 'classic', mpTable = null, mpLoading = null;
 const $ = id => document.getElementById(id);
@@ -1673,5 +1679,6 @@ function applyDemo() {
 applyDemo();
 </script>
 <script src="/music-player.js"></script>
+<script src="/sound-prompt.js"></script>
 </body>
 </html>

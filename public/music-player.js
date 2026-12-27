@@ -22,9 +22,14 @@
  * localStorage so a player's setting survives reloads.
  *
  * Invariants: music never blocks page load (audio loads lazily, only
- * after the first gesture), never blocks gameplay (all playback errors
- * are swallowed and the bar simply shows the track as paused), and a
- * track never repeats back to back inside a playlist.
+ * after the first gesture), never blocks gameplay (playback errors are
+ * swallowed by the rotation, never by the game), a track never repeats
+ * back to back inside a playlist, and once sound is on the rotation
+ * runs continuously on its own: a finished track hands off to the next,
+ * a track that fails to load is skipped, and a playlist switch keeps
+ * the music rolling, all without another tap. The one exception is the
+ * player's own word: a stored sound choice of off (see sound-prompt.js)
+ * keeps the rotation parked until the player uses this bar.
  *
  * No test file of its own; it is exercised end to end by the smoke
  * checks in the music build report (server range streaming plus a
@@ -44,6 +49,8 @@
   var MORE_URL = 'https://autospoiema.com'; // artist links page: where players hear more
   var STORE_MUTE_KEY = 'tap_music_muted';
   var STORE_VOLUME_KEY = 'tap_music_volume';
+  var STORE_CHOICE_KEY = 'tap_sound_choice'; // shared with sound-prompt.js
+  var MAX_SKIP_FAILURES = 8;       // failed tracks in a row before the rotation parks itself
 
   // ---------- playlists ----------
   // kind is stated honestly per track: 'instrumental' means the beat
@@ -77,6 +84,9 @@
   var wantPlaying = true;        // the player's intent; pause flips it
   var muted = readBool(STORE_MUTE_KEY, false);
   var volume = readVolume();
+  var choiceOff = readChoice() === 'off'; // the sound popup's No, honored until the bar says otherwise
+  var consecutiveFailures = 0;   // failed track loads since the last clean play
+  var loadSeq = 0;               // generation of the newest load; only signals from it may fail the rotation forward
   var decks = [new Audio(), new Audio()]; // two decks for crossfades
   var liveDeck = 0;              // which deck is audible right now
   var fadeTimer = null;
@@ -97,6 +107,19 @@
   }
   function store(key, value) {
     try { window.localStorage.setItem(key, value); } catch (e) { /* setting just will not persist */ }
+  }
+  // Purpose: read the shared sound choice (see sound-prompt.js). Only
+  // an explicit off parks the rotation; no answer yet means the first
+  // gesture may start the music, as it always has.
+  function readChoice() {
+    try { return window.localStorage.getItem(STORE_CHOICE_KEY); } catch (e) { return null; }
+  }
+  // Purpose: the one gate every automatic start passes through, so a
+  // stored No is honored by arming, by playlist switches, and by track
+  // handoffs alike. Deliberate bar taps do not pass through here; they
+  // are the player changing their mind, and they clear choiceOff.
+  function mayAutoStart() {
+    return armed && wantPlaying && !muted && !choiceOff;
   }
 
   // ---------- control bar ----------
@@ -190,6 +213,16 @@
   function crossfadeTo(nextDeckIdx) {
     var from = decks[liveDeck];
     var to = decks[nextDeckIdx];
+    // A hidden tab throttles timers to a crawl, which would stretch a
+    // 1.2 second fade across half a minute of double audio. Nobody is
+    // listening to the fade in a hidden tab, so snap instead.
+    if (typeof document !== 'undefined' && document.hidden) {
+      if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
+      try { from.pause(); from.currentTime = 0; } catch (e) { /* already stopped */ }
+      liveDeck = nextDeckIdx;
+      applyVolume();
+      return;
+    }
     var target = muted ? 0 : volume;
     var steps = Math.max(1, Math.round(FADE_MS / FADE_STEP_MS));
     var step = 0;
@@ -210,8 +243,9 @@
   }
 
   // Purpose: load a track onto the idle deck and crossfade to it.
-  // Returns nothing; on any load or play failure the bar shows the
-  // track as paused and the game carries on without music.
+  // Returns nothing; a load or play failure hands off to trackFailed,
+  // which skips to the next track instead of letting one bad file stop
+  // the music for the whole session.
   function playIndex(idx) {
     var list = PLAYLISTS[mode];
     if (!list.length) return;
@@ -219,23 +253,58 @@
     var track = list[currentIndex];
     var nextDeckIdx = 1 - liveDeck;
     var deck = decks[nextDeckIdx];
+    // Every load carries a generation number. The decks are reused, so
+    // a late signal from a load this deck has already replaced (above
+    // all the AbortError a play promise gives back when its track is
+    // superseded) must not be counted against the track now loading.
+    var seq = ++loadSeq;
     deck.src = MUSIC_DIR + track.file;
     deck.loop = false;
-    deck.onended = function () { if (wantPlaying && !muted) advance(false); };
-    deck.onerror = function () { wantPlaying = false; refreshBar(); };
+    // Muted is not stopped: the handoff fires either way, so the
+    // rotation keeps rolling silently under a mute and an unmute lands
+    // mid song instead of on a deck that ended an hour ago.
+    deck.onended = function () { if (seq === loadSeq && wantPlaying && !choiceOff) advance(false); };
+    deck.onerror = function () { if (seq === loadSeq) trackFailed(deck); };
     var p = deck.play();
     if (p && typeof p.catch === 'function') {
-      p.catch(function () { wantPlaying = false; refreshBar(); });
+      p.then(
+        function () { if (seq === loadSeq) consecutiveFailures = 0; },
+        function () { if (seq === loadSeq) trackFailed(deck); });
+    } else if (seq === loadSeq) {
+      consecutiveFailures = 0;
     }
     crossfadeTo(nextDeckIdx);
     refreshBar();
+  }
+
+  // Purpose: one track failed to load or play. Skip to the next track
+  // so the music never dies quietly on a single bad file. Callers guard
+  // with the load generation, so only the current load can fail the
+  // rotation forward, and after a full playlist's worth of failures in
+  // a row the rotation parks itself rather than looping hot against a
+  // music folder that is simply not there.
+  function trackFailed(failedDeck) {
+    consecutiveFailures += 1;
+    if (!wantPlaying || choiceOff || consecutiveFailures > MAX_SKIP_FAILURES) {
+      wantPlaying = false;
+      refreshBar();
+      return;
+    }
+    // Skip in list order, not at random: every remaining track gets
+    // its try before any repeat, so one live track anywhere in the
+    // list brings the music back within a single pass.
+    playIndex(currentIndex + 1);
   }
 
   // Purpose: move to the next track in the active playlist. A manual
   // skip (from the bar) also counts as intent to hear music, so it
   // clears a previous pause.
   function advance(manual) {
-    if (manual) { wantPlaying = true; if (muted) { muted = false; store(STORE_MUTE_KEY, '0'); } }
+    if (manual) {
+      wantPlaying = true;
+      choiceOff = false; // a bar tap is the player changing their mind
+      if (muted) { muted = false; store(STORE_MUTE_KEY, '0'); }
+    }
     playIndex(pickNext(PLAYLISTS[mode], currentIndex));
     refreshBar();
   }
@@ -246,12 +315,18 @@
   function arm() {
     if (armed) return;
     armed = true;
-    if (wantPlaying && !muted && currentIndex < 0) playIndex(pickNext(PLAYLISTS[mode], -1));
+    // The sound prompt writes its answer on the way into this very tap
+    // (its button handlers run before this window listener), so read
+    // the choice fresh: a tap on No must never start the music, not
+    // even for the length of a click.
+    choiceOff = readChoice() === 'off';
+    if (mayAutoStart() && currentIndex < 0) playIndex(pickNext(PLAYLISTS[mode], -1));
     applyVolume();
     refreshBar();
   }
 
   function onToggle() {
+    choiceOff = false; // the bar is the player speaking for themselves
     arm();
     if (muted) { muted = false; store(STORE_MUTE_KEY, '0'); wantPlaying = true; }
     else wantPlaying = !wantPlaying;
@@ -268,7 +343,13 @@
   function onMute() {
     muted = !muted;
     store(STORE_MUTE_KEY, muted ? '1' : '0');
-    if (!muted && wantPlaying && currentIndex < 0) arm();
+    if (!muted && wantPlaying && !choiceOff) {
+      // Unmuting is a promise the music is there. If the rotation never
+      // started (the first gesture landed while muted) start it now; if
+      // the live deck ended in the meantime, hand off to the next track.
+      if (currentIndex < 0) { armed = true; playIndex(pickNext(PLAYLISTS[mode], -1)); }
+      else if (decks[liveDeck].ended) advance(false);
+    }
     applyVolume();
     refreshBar();
   }
@@ -280,9 +361,68 @@
   function setMode(nextMode) {
     if (!PLAYLISTS[nextMode] || nextMode === mode) return;
     mode = nextMode;
-    if (armed && wantPlaying && !muted) playIndex(pickNext(PLAYLISTS[mode], -1));
+    if (mayAutoStart()) playIndex(pickNext(PLAYLISTS[mode], -1));
     else currentIndex = -1;
     refreshBar();
+  }
+
+  // Purpose: the sound popup's answer, applied. A Yes arrives inside
+  // the player's own tap, so the music starts from that tap: any stored
+  // mute is lifted, the rotation starts or resumes at the saved volume,
+  // and from here the playlists run on their own. A No parks the
+  // rotation (including a deck that the same tap's gesture may have
+  // just started) until the player uses the bar. The choice itself is
+  // stored by sound-prompt.js; this only drives the decks.
+  function applyChoice(on) {
+    if (on) {
+      choiceOff = false;
+      if (muted) { muted = false; store(STORE_MUTE_KEY, '0'); }
+      wantPlaying = true;
+      armed = true;
+      if (currentIndex < 0) playIndex(pickNext(PLAYLISTS[mode], -1));
+      else {
+        // Resume the deck that actually holds the current track. The
+        // live deck pointer lags a crossfade behind, and playing the
+        // wrong deck could restart an old track or an empty element.
+        var track = currentTrack();
+        var mine = null;
+        decks.forEach(function (d) {
+          if (track && d.src && d.src.indexOf('/' + track.file) !== -1) mine = d;
+        });
+        if (mine && mine.ended) advance(false);
+        else if (mine && mine.paused) {
+          var seqAtCall = loadSeq;
+          var p = mine.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function () { if (seqAtCall === loadSeq) trackFailed(mine); });
+          }
+        } else if (!mine) playIndex(currentIndex);
+        applyVolume();
+      }
+    } else {
+      choiceOff = true;
+      wantPlaying = false;
+      decks.forEach(function (d) { try { d.pause(); } catch (e) { /* nothing playing */ } });
+    }
+    refreshBar();
+  }
+
+  // Purpose: a plain snapshot of the rotation for tests and the bar's
+  // own debugging: which playlist, which track, and whether a deck is
+  // audibly rolling right now.
+  function getState() {
+    var track = currentTrack();
+    return {
+      mode: mode,
+      title: track ? track.title : null,
+      file: track ? track.file : null,
+      playing: decks.some(function (d) { return !d.paused && !d.ended; }),
+      wantPlaying: wantPlaying,
+      muted: muted,
+      choiceOff: choiceOff,
+      currentTime: decks[liveDeck].currentTime || 0,
+      duration: decks[liveDeck].duration || 0
+    };
   }
 
   // ---------- boot ----------
@@ -302,5 +442,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.MusicPlayer = { setMode: setMode, playlists: PLAYLISTS };
+  window.MusicPlayer = { setMode: setMode, applyChoice: applyChoice, getState: getState, playlists: PLAYLISTS };
 })();

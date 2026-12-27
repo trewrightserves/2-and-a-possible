@@ -199,6 +199,14 @@ async function main() {
       page.includes('/music-player.js'));
     check('solo client drives the music player modes',
       appJs.includes('window.MusicPlayer.setMode'));
+    check('table page loads the shared sound prompt after the music player',
+      page.includes('/sound-prompt.js') &&
+      page.indexOf('/music-player.js') < page.indexOf('/sound-prompt.js'));
+    check('solo client wires its effects to the shared sound choice',
+      appJs.includes('tap-sound-choice') && appJs.includes('TapSoundGate'));
+    const promptRes = await fetch(`${BASE}/sound-prompt.js`);
+    check('the sound prompt script serves', promptRes.status === 200);
+    await promptRes.arrayBuffer();
     const sceneJs = fs.readFileSync(
       path.join(__dirname, '..', 'public', 'table', 'js', 'scene.js'), 'utf8');
     const cardsJs = fs.readFileSync(

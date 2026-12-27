@@ -56,8 +56,12 @@
     <div id="toast" role="status" hidden></div>
   </main>
   <!-- The shared Autos Poiema player: it builds its own bar, arms on the
-       first tap, and app.js follows the hand with MusicPlayer.setMode. -->
+       first tap, and app.js follows the hand with MusicPlayer.setMode.
+       The sound prompt follows it: one big first-arrival question that
+       drives the music through MusicPlayer.applyChoice and the table
+       effects through the tap-sound-choice event app.js listens for. -->
   <script src="/music-player.js"></script>
+  <script src="/sound-prompt.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

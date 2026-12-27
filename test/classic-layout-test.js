@@ -47,6 +47,14 @@ async function main() {
     check('classic backs use the shared table back asset', html.includes("/table/assets/card-back-v5.webp"));
     check('opponent fans are rendered from the shared back asset', html.includes('fan-back') && html.includes('oppFanHTML'));
     check('the duplicate text roster is gone', !html.includes('id="players-line"'));
+    console.log('\nWIRING - the shared sound prompt');
+    check('classic loads the sound prompt after the music player',
+      html.includes('/music-player.js') && html.includes('/sound-prompt.js') &&
+      html.indexOf('/music-player.js') < html.indexOf('/sound-prompt.js'));
+    check('classic holds the sound prompt off during a live hand', html.includes('TapSoundGate'));
+    const prompt = await fetch(BASE + '/sound-prompt.js');
+    check('the sound prompt script serves', prompt.status === 200);
+
     const painter = await fetch(BASE + '/table/js/cards.js');
     check('the painter module itself serves', painter.status === 200);
     const back = await fetch(BASE + '/table/assets/card-back-v5.webp');

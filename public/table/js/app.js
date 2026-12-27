@@ -816,6 +816,41 @@ els.sound.addEventListener('click', () => {
   if (!soundMuted) playSound('bid');
 });
 
+// The shared sound choice (sound-prompt.js): one localStorage key both
+// views read, plus a window event when a first-time player answers the
+// popup. The effects take the same answer the music does, so one Yes
+// or No settles the whole table. The Sound button above stays the
+// player's own switch after that.
+const SOUND_CHOICE_KEY = 'tap_sound_choice';
+const SOUND_GATE_PHASES = ['blind', 'bidding', 'kitty', 'playing', 'trickPause'];
+
+/* Purpose: read the stored sound choice without ever throwing, the
+ * same guard the music player uses. Returns 'on', 'off', or null. */
+function storedSoundChoice() {
+  try {
+    const value = window.localStorage.getItem(SOUND_CHOICE_KEY);
+    return value === 'on' || value === 'off' ? value : null;
+  } catch { return null; }
+}
+
+/* Purpose: put the effects on the side of the choice the player made,
+ * and make the Sound button tell the same story. */
+function applyFxChoice(on) {
+  soundMuted = setMuted(!on);
+  els.sound.textContent = soundMuted ? 'Sound off' : 'Sound on';
+  els.sound.setAttribute('aria-pressed', String(soundMuted));
+  if (on) wakeSound();
+}
+
+// A stored No from either view mutes the effects from the first frame.
+if (storedSoundChoice() === 'off') applyFxChoice(false);
+// A fresh answer in the popup lands here the moment it is tapped.
+window.addEventListener('tap-sound-choice', (event) => {
+  applyFxChoice(!!(event.detail && event.detail.on));
+});
+// The popup holds its question while a hand is live on this table.
+window.TapSoundGate = () => !!(state && SOUND_GATE_PHASES.includes(state.phase));
+
 /* Purpose: cycle relaxed, table, and fast pacing on the server. */
 els.pace.addEventListener('click', () => {
   wakeSound();

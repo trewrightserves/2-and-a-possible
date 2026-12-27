@@ -1079,6 +1079,16 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // The sound prompt script: the first-arrival music and effects
+  // question, shared by both pages the same way, one fixed file.
+  if (url.pathname === '/sound-prompt.js') {
+    fs.readFile(path.join(__dirname, 'public', 'sound-prompt.js'), (err, data) => {
+      if (err) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(data);
+    });
+    return;
+  }
   // Autos Poiema music files. Names are strict (lowercase slug plus
   // .mp3) so the route can never be walked into another directory, and
   // the file must exist in public/music. Range requests are honored so
