@@ -29,6 +29,7 @@
   --felt: #0c3d2c;
   --line: rgba(246, 234, 210, 0.28);
   --fan-height: 180px; /* app.js resets this from the real hand every render */
+  --music-space: 58px; /* bottom strip the shared music bar owns: its pill plus air */
   --top: max(6px, env(safe-area-inset-top));
   --left: max(6px, env(safe-area-inset-left));
   --right: max(6px, env(safe-area-inset-right));
@@ -146,14 +147,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 .plate[data-seat="3"] { left: 82%; top: 50%; max-width: 40vw; }
 .plate[data-seat="0"] {
   left: var(--left); top: auto; transform: none; text-align: left;
-  bottom: calc(var(--fan-height) + 6px + env(safe-area-inset-bottom)); max-width: 54vw;
+  bottom: calc(var(--fan-height) + var(--music-space) + 6px + env(safe-area-inset-bottom)); max-width: 54vw;
 }
 
 /* Turn banner and trick line: one stack over the hand, never two copies
    of the same words, and clear of the cards on the felt. */
 #banner {
   position: absolute; z-index: 25; left: 50%;
-  bottom: calc(var(--fan-height) + 80px + env(safe-area-inset-bottom));
+  bottom: calc(var(--fan-height) + var(--music-space) + 80px + env(safe-area-inset-bottom));
   transform: translateX(-50%); background: rgba(12, 22, 17, 0.94);
   border: 1.5px solid var(--gold); color: var(--gold); border-radius: 10px;
   padding: 6px 20px; font-size: 16px; font-weight: 700; letter-spacing: 0.18em;
@@ -161,7 +162,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 #notice {
   position: absolute; z-index: 18; left: 50%;
-  bottom: calc(var(--fan-height) + 50px + env(safe-area-inset-bottom));
+  bottom: calc(var(--fan-height) + var(--music-space) + 50px + env(safe-area-inset-bottom));
   transform: translateX(-50%); font-size: 13px; text-align: center;
   background: rgba(20, 14, 9, 0.85); border: 1px solid var(--line);
   padding: 4px 13px; border-radius: 999px; pointer-events: none;
@@ -169,11 +170,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 
 /* The hand. Straight cards in one row or two tiers, app.js owns the math.
+   The whole fan stack rides --music-space above the bottom edge so the
+   music bar sits in its own strip below the cards, never over them.
    Legal reads four ways: lifted, gold edge, a marker over the top, and
    the rest of the hand eased back but still readable. */
 #fan {
   position: absolute; z-index: 30; left: env(safe-area-inset-left);
-  right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom);
+  right: env(safe-area-inset-right);
+  bottom: calc(var(--music-space) + env(safe-area-inset-bottom));
   height: var(--fan-height); pointer-events: none; overflow: visible;
 }
 .fan-card {
@@ -192,7 +196,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .fan-card.selected img { box-shadow: 0 0 0 3px var(--gold), 0 14px 28px rgba(0, 0, 0, 0.55); }
 #fan-actions {
   position: absolute; z-index: 35; right: var(--right);
-  bottom: calc(var(--fan-height) + 6px + env(safe-area-inset-bottom));
+  bottom: calc(var(--fan-height) + var(--music-space) + 6px + env(safe-area-inset-bottom));
 }
 #play-selected, .primary {
   background: linear-gradient(180deg, #f0c35c, #c8922e); color: #241503;
@@ -204,8 +208,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Panels: bid, blind, kitty, score, game over, settings. */
 #panel {
   position: absolute; z-index: 40; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--fan-height) + 10px + env(safe-area-inset-bottom));
-  width: min(94vw, 440px); max-height: calc(100dvh - var(--fan-height) - 24px);
+  bottom: calc(var(--fan-height) + var(--music-space) + 10px + env(safe-area-inset-bottom));
+  width: min(94vw, 440px); max-height: calc(100dvh - var(--fan-height) - var(--music-space) - 24px);
   overflow-y: auto; background: var(--panel);
   border: 1px solid rgba(233, 184, 79, 0.5); border-radius: 20px; padding: 16px;
   backdrop-filter: blur(10px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
@@ -349,7 +353,7 @@ body.panel-open .plate[data-seat="0"], body.panel-open #banner, body.panel-open 
 .thrown-card img { display: block; width: 100%; border-radius: 7px; }
 #trick-review {
   position: absolute; z-index: 46; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--fan-height) + 12px + env(safe-area-inset-bottom));
+  bottom: calc(var(--fan-height) + var(--music-space) + 12px + env(safe-area-inset-bottom));
   width: min(94vw, 400px); background: var(--panel);
   border: 1px solid rgba(233, 184, 79, 0.55); border-radius: 18px; padding: 13px;
   text-align: center; backdrop-filter: blur(10px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);

@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   index.html: the Solo Table Preview shell, served only at /table/.
-  Parts: 3D canvas, score bar, seat plates, turn banner, hand fan, and panels.
+  Parts: 3D canvas, score bar, seat plates, turn banner, hand fan, panels,
+  and the shared Autos Poiema music bar (music-player.js, the Classic player).
   Run: node server.js from the app root, then open /table/. Classic lives at /classic.
 -->
 <html lang="en">
@@ -54,6 +55,9 @@
     <section id="sheet" hidden></section>
     <div id="toast" role="status" hidden></div>
   </main>
+  <!-- The shared Autos Poiema player: it builds its own bar, arms on the
+       first tap, and app.js follows the hand with MusicPlayer.setMode. -->
+  <script src="/music-player.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

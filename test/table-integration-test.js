@@ -195,6 +195,10 @@ async function main() {
     check('client falls back when WebGL cannot start',
       appJs.includes('emptyTableView') && appJs.includes('showSceneFallback(true)'));
     check('solo client points multiplayer to rooms', appJs.includes('join a room and tap Table view'));
+    check('table page loads the shared music player',
+      page.includes('/music-player.js'));
+    check('solo client drives the music player modes',
+      appJs.includes('window.MusicPlayer.setMode'));
     const sceneJs = fs.readFileSync(
       path.join(__dirname, '..', 'public', 'table', 'js', 'scene.js'), 'utf8');
     const cardsJs = fs.readFileSync(

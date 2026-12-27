@@ -23,6 +23,11 @@ import { playSound, setMuted, wakeSound } from './sound.js';
 
 const POLL_MS = 280;
 const THROW_MS = 270;
+// Music modes, mirroring Classic: instrumentals while gathering on the
+// settings screen, full songs in every phase of a running hand. The
+// player itself is /music-player.js; it arms on the first tap, so this
+// page only has to say which playlist fits the moment.
+const MUSIC_GAME_PHASES = ['blind', 'bidding', 'kitty', 'playing', 'trickPause', 'handEnd', 'gameOver'];
 // Fan geometry. A 390px phone cannot give 13 cards a thumb each in one row:
 // one row lands near 26px a strip no matter how the card shrinks. Eight or
 // more cards on a narrow upright phone therefore use two straight tiers,
@@ -741,6 +746,11 @@ function render(next, force = false) {
   // A settings panel owns the screen: no orphan You pill, fan, or stale
   // status line peeking out from behind it.
   document.body.classList.toggle('settings-open', next.phase === 'lobby' || settingsOpen);
+  // Music follows the table the same way it follows a Classic room:
+  // lobby instrumentals until a hand is running, full songs after.
+  if (window.MusicPlayer) {
+    window.MusicPlayer.setMode(MUSIC_GAME_PHASES.includes(next.phase) ? 'game' : 'lobby');
+  }
   renderChrome(next);
   renderFan(next);
   renderPanel(next);
